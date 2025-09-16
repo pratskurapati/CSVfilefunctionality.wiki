@@ -1,343 +1,105 @@
-buildscript {
-    ext {
-        springBootVersion = '3.4.5'
-        usaaKafkaAutoconfigurationVersion = '3.3.0'
-        usaaConjurCredentialsVersion = '1.3.2'
-        avroSerializerVersion = '7.9.0'
-        bkSpringKafkaAutoconfigureVersion = '3.0.2'
-        buildInfoExtractorGradleVersion = '4.33.1'
-    }
+Constants 
+public class Constants {
+    public static final String LOG_TRANSACTION_ACTIVITY_PROCESS_START_PREFIX = "Processing a CLOE Event::";
+    public static final String LOG_TRANSACTION_ACTIVITY_PROCESS_SUCCESS_PREFIX =
+            "CLOE Event Processed Successfully::";
+    public static final String LOG_TRANSACTION_ACTIVITY_PROCESS_ERROR_PREFIX =
+            "CLOE Event Processed Unsuccessfully::";
 
-    dependencies {
-        // Support for legacy plugin application
-        classpath "com.usaa.grp-pi-gradle:build-defaults-plugin:2.5.0"
-        classpath "org.jfrog.buildinfo:build-info-extractor-gradle:${buildInfoExtractorGradleVersion}"
-        classpath "org.sonarsource.scanner.gradle:sonarqube-gradle-plugin:2.8"
-        classpath "com.usaa.grp-pi-gradle:sonarqube-quality-gates-plugin:2.4.0"
-    }
-}
+    public static final String LOG_USAA_EVENT_ID = "usaa_event_id";
+    public static final String LOG_CLOE_EVENT = "cloe_event";
+    public static final String LOG_TRANSACTION_TIME = "TransactionTime";
+    public static final String LOG_FAILURE_REASON = "FailureReason";
+    public static final String LOG_APPLICATION_ID = "ApplicationId";
+    public static final String LOG_APPLICATION_STATE = "ApplicationState";
 
-plugins {
-    id "java"
-    id "java-library"
-    id "jacoco"
-    id "maven-publish"
-    id "idea"
-    id "org.springframework.boot" version "${springBootVersion}"
-    id "com.jfrog.artifactory" version '5.2.5'
-    id "com.github.ben-manes.versions" version '0.51.0'
-    id "io.spring.dependency-management" version '1.1.7'
-    id "com.diffplug.spotless" version '7.0.3'
-    id "io.freefair.lombok" version '8.13.1'
-    id "com.github.davidmc24.gradle.plugin.avro" version '1.9.1'
-    id "com.github.node-gradle.node" version "7.1.0"
-    id "com.gorylenko.gradle-git-properties" version "2.5.2"
-}
+    public static final List<String> VALID_APPLICATION_STATES = List.of(ApplicationState.RISK_ASSESSMENT_APPROVED.name(),
+            ApplicationState.RISK_ASSESSMENT_COUNTER_OFFER.name(), ApplicationState.FUNDING_COMPLETED.name()
+    );
 
-// Legacy plugin application for USAA plugins
-apply plugin: "build-defaults"
+    public static final Set<LoanPurpose> VALID_LOAN_PURPOSES = Set.of(
+            LoanPurpose.AUTO,
+            LoanPurpose.BOAT,
+            LoanPurpose.RECREATIONAL_VEHICLE,
+            LoanPurpose.MOTORCYCLE);
 
-apply plugin: 'org.sonarqube'
-apply plugin: 'sonarqube-quality-gates'
-
-// Configure Java 21 for compilation and runtime
-java {
-    toolchain {
-        languageVersion = JavaLanguageVersion.of(21)
-    }
-}
-
-// Ensure all compile tasks use Java 21
-tasks.withType(JavaCompile) {
-    options.release = 21
-}
-
-gitProperties {
-    dateFormat = "yyyy-MM-dd'T'HH:mmZ"
-    dateFormatTimeZone = "CST"
-}
-
-springBoot {
-    buildInfo()
-}
+    //Headers
+    //usaa_event_id
+    public static final String HEADER_USAA_EVENT_ID = "usaa_event_id";
+    //usaa_invocation_ts
+    public static final String HEADER_USAA_INVOCATION_TS = "usaa_invocation_ts";
+    //usaa_client_instance_id
+    public static final String HEADER_USAA_CLIENT_INSTANCE_ID = "usaa_client_instance_id";
+    //usaa_event_name
+    public static final String HEADER_USAA_EVENT_NAME = "usaa_event_name";
+    //usaa_event_ts
+    public static final String HEADER_USAA_EVENT_TS = "usaa_event_ts";
+    //usaa_parent_event_id
+    public static final String HEADER_USAA_PARENT_EVENT_ID = "usaa_parent_event_id";
+    //Kafka_workgroup
+    public static final String HEADER_KAFKA_WORKGROUP = "kafka_workgroup";
+    //cloe_event
+    public static final String HEADER_CLOE_EVENT = "cloe_event";
+    public static final String HEADER_SCHEMA_NAME = "schema.name";
+    //application_id
+    public static final String HEADER_USAA_KAFKA_EVENT_TRACKER_KAFKA_KEY = "usaa-kafka-eventtracker-kafka_key";
 
 
+    //Isolation strategy
+    public static final String BRANCH_NAME = getBranchName();
 
-node {
-   download = false
-}
-
-
-tasks.register('installNewman', NpmTask) {
-    args = ['install', 'newman@6.2.1', '--strict-ssl=false', '--save-dev']
-}
-
-tasks.register('postman', NpxTask) {
-    dependsOn installNewman
-    command = 'newman'
-    def environmentFile = System.getenv("POSTMAN_ENVIRONMENT_FILE") ?: "src/integrationTest/postman/bk-cl-loan-activity-kafka-consumer_dev.postman_environment.json"
-    args = [
-            'run', '--disable-unicode',
-            '--environment', environmentFile,
-            'src/integrationTest/postman/bk-cl-loan-activity-kafka-consumer.postman_collection.json',
-            '-k', '-r', 'cli,junit,json',
-            '--reporter-junit-export', './build/test-results/postman/newman_junit.xml',
-            '--reporter-json-export', './build/test-results/postman/newman_json.json'
-    ]
-}
-
-jar {
-    // We don"t need the "plain" jar; we only need the "boot" jar. That would create two different jars,
-    // and that also messes with our startup scripts.
-    enabled = false
-}
-
-configurations.all {
-        resolutionStrategy {
-            eachDependency { DependencyResolveDetails details ->
-                if (details.requested.group == 'org.apache.commons'
-                        && details.requested.name == 'commons-compress') {
-                    details.useVersion '1.27.1'
-                    details.because 'Fix for vulnurability CVE-2024-25710'
-                }
-                if (details.requested.group == 'org.apache.avro'
-                        && details.requested.name == 'avro') {
-                    details.useVersion '1.12.0'
-                    details.because 'Fix for vulnerability CVE-2024-47561'
-                }
-                if (details.requested.group == 'commons-beanutils'
-                        && details.requested.name == 'commons-beanutils') {
-                    details.useVersion '1.11.0'
-                    details.because 'Fix for vulnerability CVE-2025-48734'
-                }
-                if (details.requested.group == 'commons-lang3'
-                        && details.requested.name == 'commons-lang3') {
-                    details.useVersion '3.18.0'
-                    details.because 'Fix for vulnerability CVE-2025-48924'
-                }
-            }
-        }
-    }
-
-repositories {
-    ['usaa-mvn',
-     'usaa-mvn-internal',
-     'mvn-remote-central',
-     'usaa-mvn-internal-managed',
-     'usaa-mvn-internal-managed-snapshots',
-     'usaa-mvn-tp-vendor',
-     'confluent-mvn',
-     'confluent-mvn-cache'].each { repo ->
-        maven {
-            credentials {
-                username = "${maven_user}"
-                password = "${maven_pass}"
-            }
-            url "https://repo.usaa.com/artifactory/$repo"
-        }
-    }
-    maven { url "https://repo.usaa.com/artifactory/usaa-mvn-internal" }
-}
-
-dependencies {
-    // Spring Dependencies
-    implementation 'org.springframework.boot:spring-boot-starter-validation'
-    implementation 'org.springframework.boot:spring-boot-starter-web'
-    implementation 'org.springframework.boot:spring-boot-starter-webflux'
-    implementation "org.springframework.boot:spring-boot-starter-actuator"
-    implementation "org.springframework.kafka:spring-kafka"
-    annotationProcessor "org.springframework.boot:spring-boot-configuration-processor"
-
-
-    // USAA Dependencies
-    implementation 'com.usaa.grp-usaa-spring-shared:usaa-spring-boot-rest-client-starter:6.2.3'
-    implementation "com.usaa.grp-usaa-spring-shared:usaa-credentials-spring-boot-starter-conjur:${usaaConjurCredentialsVersion}"
-    implementation "com.usaa.grp-pi-kafka-spring-boot-starter:usaa-kafka-spring-boot-starter:${usaaKafkaAutoconfigurationVersion}"
-    implementation "com.usaa.grp-bk-card-platform:bk-spring-kafka-autoconfigure:${bkSpringKafkaAutoconfigureVersion}"
-
-    // Logback Dependencies
-    implementation 'net.logstash.logback:logstash-logback-encoder:8.0'
-    implementation 'ch.qos.logback:logback-access:1.4.11'
-
-    // Apache Avro Dependencies
-    implementation "io.confluent:kafka-avro-serializer:${avroSerializerVersion}"
-
-    // Metrics Dependencies
-    implementation "io.micrometer:micrometer-registry-prometheus"
-
-
-    // Testing Dependencies
-    testImplementation "org.springframework.kafka:spring-kafka-test"
-    testImplementation "org.springframework.boot:spring-boot-starter-test"
-    testImplementation "org.rocksdb:rocksdbjni:10.1.3"
-    testImplementation "io.github.hakky54:logcaptor:2.9.2"
-    testImplementation "com.squareup.okhttp3:mockwebserver:4.12.0"
-    testImplementation "io.projectreactor:reactor-test:3.6.11"
 
 }
+-------------------
+----DTO- Applicant -----
+@Builder
+@Data
+@AllArgsConstructor
+public class Applicant {
+    @NotBlank @Pattern(regexp="^[a-fA-F\\d]{8}-[a-fA-F\\d]{4}-[a-fA-F\\d]{4}-[a-fA-F\\d]{4}-[a-fA-F\\d]{12}$", message = "Invalid member's guid")
+    String memberGuid;
 
-ext['netty.version'] = '4.1.118.Final'
-ext['tomcat.version'] = '10.1.41'
-
-publishing {
-    publications {
-        bootJava(MavenPublication) {
-            from components.java
-            artifact bootJar
-            versionMapping {
-                usage("java-api") {
-                    fromResolutionOf("runtimeClasspath")
-                }
-                usage("java-runtime") {
-                    fromResolutionResult()
-                }
-            }
-        }
-    }
+    @NotBlank @Pattern(regexp="[A-Z]+", message = "Invalid applicant type")
+    String type;
 }
+------------------------
+----DTO-ApplicationActivityRequest------
 
-artifactory {
-    contextUrl = 'https://repo.usaa.com/artifactory'
+@Builder
+@Data
+@AllArgsConstructor
+public class ApplicationActivityRequest {
+    @NotBlank @Pattern(regexp="[0-9]+", message = "Invalid application id")
+    String applicationId;
 
-    publish {
-        repository {
-            repoKey = version.endsWith("SNAPSHOT") ? "usaa-mvn-internal-managed-snapshots" : "usaa-mvn-internal-managed"
-            username = "${maven_user}"
-            password = "${maven_pass}"
-        }
-        defaults {
-            properties = ['artifactory.licenses': 'USAA-Internal']
+    @NotBlank
+    String applicationCreatedOn;
 
-            publications('bootJava')
-        }
-    }
+    @NotBlank @Pattern(regexp = "[A-Z_]+", message = "Invalid event name")
+    String eventName;
+
+    @NotBlank
+    String eventCreatedOn;
+
+    @NotNull @NotEmpty @Valid
+    List<Applicant> applicants;
+
+    @NotBlank @Pattern(regexp = "[A-Z_]+", message = "Invalid loan purpose")
+    String loanPurpose;
+
+    @NotBlank @Pattern(regexp = "[A-Z_]+", message = "Invalid loan type")
+    String loanType;
 }
-
-// Customize configuration to support integration tests and Spring Boot devtools
-configurations {
-    integrationTestImplementation.extendsFrom testImplementation
-    integrationTestRuntimeOnly.extendsFrom testRuntimeOnly
-    integrationTestCompile.extendsFrom testCompile
-    integrationTestCompileOnly.extendsFrom testCompileOnly
-    integrationTestAnnotationProcessor.extendsFrom testAnnotationProcessor
-
-    developmentOnly
-    runtimeClasspath {
-        extendsFrom developmentOnly
-    }
+------------------------------
+--------DTO-EventActivityLogData ---
+@Builder
+@Data
+@AllArgsConstructor
+public class EventActivityLogData {
+    private String eventName; //cloe_event
+    private String usaaEventId; //usaa_event_id
+    private String applicationId; //applicationId
+    private String usaaEventTs; //usaa_event_ts
+    private String failureReason;
 }
-
-sourceSets {
-    integrationTest {
-        compileClasspath += sourceSets.main.output
-        compileClasspath += sourceSets.test.output
-
-        runtimeClasspath += sourceSets.main.output
-        runtimeClasspath += sourceSets.test.output
-    }
-}
-
-test {
-    useJUnitPlatform()
-    testLogging {
-        events = ["FAILED", "SKIPPED"]
-        exceptionFormat = "full"
-    }
-    reports {
-        junitXml.required = true
-        html.required = true
-    }
-}
-
-task integrationTest(type: Test) {
-    useJUnitPlatform()
-    group = "verification"
-    description = 'Integration Testing'
-    testClassesDirs = sourceSets.integrationTest.output.classesDirs
-    classpath = sourceSets.integrationTest.runtimeClasspath
-    shouldRunAfter test
-    reports {
-        junitXml.required = true
-        html.required = true
-    }
-}
-
-
-// ***** force IntelliJ mark integrationTest directory as test source ***** //
-idea {
-    module {
-        testSourceDirs += [
-                file('src/integrationTest/java')
-        ]
-    }
-}
-
-def packagesToExclude = [
-        '**/com/usaa/bk/cl/member/notifications/configuration/**',
-        '**/com/usaa/bk/cl/member/notifications/models/**',
-        '**/com/usaa/bk/cl/member/notifications/controllers/**',
-        '**/com/usaa/bk/cl/member/notifications/BkClLoanActivityKafkaConsumer.**',
-        '**/com/usaa/bank/lending/avro/**'
-]
-
-
-// ***** minimum value should be adjusted to whatever your standards require ***** //
-jacocoTestCoverageVerification {
-    afterEvaluate {
-        getClassDirectories().setFrom(classDirectories.files.collect {
-            fileTree(dir: it, exclude: packagesToExclude)
-        })
-    }
-
-    violationRules {
-        rule {
-            limit {
-                minimum = 0.80
-            }
-        }
-    }
-}
-
-// ***** Provides example of how various packages may be omitted from the report ***** //
-jacocoTestReport {
-    dependsOn test
-    reports {
-        xml.required.set(true)
-        csv.required.set(true)
-        html.required.set(true)
-        html.outputLocation.set(layout.buildDirectory.dir("reports/jacoco/test/html"))
-    }
-    afterEvaluate {
-        classDirectories.setFrom(files(classDirectories.files.collect {
-            fileTree(dir: it, exclude: packagesToExclude)
-        }))
-    }
-}
-
-compileJava.dependsOn(processResources)
-check.dependsOn jacocoTestCoverageVerification
-test.finalizedBy(project.tasks.jacocoTestReport)
-
-project.tasks["sonarqube"].dependsOn test
-sonarqube {
-    properties {
-        property "sonar.coverage.jacoco.xmlReportPaths", "${layout.buildDirectory.get()}/reports/jacoco/test/jacocoTestReport.xml"
-        property "sonar.exclusions", String.join(",", packagesToExclude)
-    }
-}
-
-test.doLast {
-    println "\nCodeCoverageReport : file://${layout.buildDirectory.get()}/reports/jacoco/test/html/index.html"
-}
-
-// snippets
-/*
-
- ./gradlew htmlDependencyReport  --> To generate HTML with all jars dependency.
- ./gradlew buildEnvironment  --> For Gradle Env dependency . Not for Projects
- ./gradlew dependencyInsight --dependency <<spring-beans>>   --> To identify one library dependency graph. For eg spring-beans
- ./gradlew dependencyUpdates   --> To list latest dependency jars
- ./gradlew test jacocoTestReport
- ./gradlew sonarqube -Dsonar.host.url=https://prodsonar.usaa.com -Dsonar.login=     --> Run from local using below command updates codecoverage in prodsonar
-
-*/
+_____________________________________
