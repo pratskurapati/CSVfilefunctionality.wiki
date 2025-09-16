@@ -1,160 +1,343 @@
-appliaction.yml
+buildscript {
+    ext {
+        springBootVersion = '3.4.5'
+        usaaKafkaAutoconfigurationVersion = '3.3.0'
+        usaaConjurCredentialsVersion = '1.3.2'
+        avroSerializerVersion = '7.9.0'
+        bkSpringKafkaAutoconfigureVersion = '3.0.2'
+        buildInfoExtractorGradleVersion = '4.33.1'
+    }
 
+    dependencies {
+        // Support for legacy plugin application
+        classpath "com.usaa.grp-pi-gradle:build-defaults-plugin:2.5.0"
+        classpath "org.jfrog.buildinfo:build-info-extractor-gradle:${buildInfoExtractorGradleVersion}"
+        classpath "org.sonarsource.scanner.gradle:sonarqube-gradle-plugin:2.8"
+        classpath "com.usaa.grp-pi-gradle:sonarqube-quality-gates-plugin:2.4.0"
+    }
+}
 
-server:
-  servlet:
-    context-path: /v1/bank/bk-cl-loan-activity-kafka-consumer
+plugins {
+    id "java"
+    id "java-library"
+    id "jacoco"
+    id "maven-publish"
+    id "idea"
+    id "org.springframework.boot" version "${springBootVersion}"
+    id "com.jfrog.artifactory" version '5.2.5'
+    id "com.github.ben-manes.versions" version '0.51.0'
+    id "io.spring.dependency-management" version '1.1.7'
+    id "com.diffplug.spotless" version '7.0.3'
+    id "io.freefair.lombok" version '8.13.1'
+    id "com.github.davidmc24.gradle.plugin.avro" version '1.9.1'
+    id "com.github.node-gradle.node" version "7.1.0"
+    id "com.gorylenko.gradle-git-properties" version "2.5.2"
+}
 
-spring:
-  profiles:
-    active: ${RUNTIME_ENV:dev}
-  application:
-    name: bk-cl-loan-activ-kfk-consumer
-  # All of the core configuration for your Kafka implementation should be defined in this block.
-  # The values set in this section of the application configuration (spring.kafka) are bound to the
-  # KafkaProperties object which is available for auto-wiring into your application where needed.
-  # If you need to provide Consumer or Producer properties that are not available within the KafkaProperties object
-  # you can add them in a `properties` section ( e.g. schema.registry.url )
-  kafka:
-    template:
-      default-topic: evt_banking_consumerlending_applicationactivity
-    producer:
-      client-id: grp-bk-cl-member-notifications-bk-cl-loan-activity-kafka-consumer
-      key-serializer: org.apache.kafka.common.serialization.StringSerializer
-      value-serializer: io.confluent.kafka.serializers.KafkaAvroSerializer
-#      transaction-id-prefix: grp-bk-cl-member-notifications-bk-cl-loan-activity-kafka-consumer-${POD:${CI_COMMIT_REF_SLUG:${USER:unknown}}}-
-#      acks: all
-      properties:
-        schema.reflection: true
-        value.subject.name.strategy: io.confluent.kafka.serializers.subject.TopicRecordNameStrategy
-    consumer:
-      client-id: grp-bk-cl-member-notifications-bk-cl-loan-activity-kafka-consumer
-      group-id: grp-bk-cl-member-notifications-bk-cl-loan-activity-kafka-consumer
-      key-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
-      value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
-      enable-auto-commit: true
-      isolation-level: read_committed
-      properties:
-        schema.reflection: true
-        value.subject.name.strategy: io.confluent.kafka.serializers.subject.TopicRecordNameStrategy
-        spring.deserializer.key.delegate.class: org.apache.kafka.common.serialization.StringDeserializer
-        spring.deserializer.value.delegate.class: io.confluent.kafka.serializers.KafkaAvroDeserializer
-        avro.use.logical.type.converters: true
-      prometheus:
-        application-name: bk-cl-loan-activity-kafka-consumer
+// Legacy plugin application for USAA plugins
+apply plugin: "build-defaults"
 
-# This will enable ALL Spring actuator end-points on your application.  The two that are most critical for debugging
-# Kafka applications are /actuator/beans and /actuator/configprops.
-management:
-  endpoint:
-    health:
-      probes:
-        # Enable Kubernetes probes in all environments
-        enabled: true
-      group:
-        readiness:
-          # kafkaTemplateReadinessIndicator verifies whether Kafka producers are ready by checking for the required ACL permissions on topics.
-          include: readinessState, kafkaListenerReadinessIndicator
-        liveness:
-          include: livenessState, kafkaListenerLivenessIndicator
-      show-details: always #OPTIONAL
-      show-components: always #OPTIONAL
-  endpoints:
-    web:
-      exposure:
-        include:
-          - prometheus
-          - info
-          - health
-  metrics:
-    enable:
-      #turn off metrics for a produce
-      kafka.producer: false
-    distribution:
-      percentiles-histogram:
-        usaa.kafka.record.processing.time: true
-      slo:
-        usaa.kafka.record.processing.time: 250ms,500ms,1s,2500ms,5s,10s,15s,30s,1m,5m,10m,15m
-      expiry:
-        usaa.kafka.record.processing.time: 24h
+apply plugin: 'org.sonarqube'
+apply plugin: 'sonarqube-quality-gates'
 
-logging:
-  level:
-    root: WARN
-    com.usaa: INFO
+// Configure Java 21 for compilation and runtime
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
 
-usaa:
-  # This block contains ALL the configuration required for the USAA Kafka Spring Boot Starter.  The only thing you must
-  # provide is a description of the cluster that your application needs to connect to.  For most applications this is
-  # the only place you will need to provide any configuration, and this example is exactly what most applications will
-  # use to configure their application to use Kafka across all deployments (e.g., review, test, stage, prod).
-  kafka:
-  # If you DO NOT want any configuration of your meter registry by our autoconfiguration package, this can easily be
-  # configuring the following property: as false 
-    metrics:
-      enabled: true
-    partition-tag-enabled: false
-    health:
-      # Master switch for enabling/disabling all Kafka Health Indicators
-      enabled: true
-      consumer:
-        #Toggles consumer health checks (readiness & liveness).
-        enabled: true
-    cluster:
-      type: ENT
-      environment: ${RUNTIME_ENV:DEV}
-      datacenter: ${PHYSICAL_DATACENTER:SAT}
-  # The USAA Kafka Spring Boot Starter expects that you will have an entry in `credential-accounts` with a `name`
-  # value of `kafka` and a `conjur-path` for the service account that your application will use to connect to Kafka.
-  credentials:
-    credential-accounts:
-       kafka:
-         remote-resource-path: ProdVault/Conjur_Sync/AD_AWS_CL_CnsmLndn-MmbNtfctn/BKCLMBRNOTIFP
-       consumer-api-client:
-         remote-resource-path: ProdVault/Conjur_Sync/AD_AWS_CL_CnsmLndn-MmbNtfctn/BKCLMBRNOTIFP
-  # Shared API key configuration - PROD api-key
-  api-key: d354af3a-a2fd-4981-be94-b19a952cedf0
-  # Base URL configurations
-  consumer-lending-member-notifications-api:
-    base-url: https://intapi-bank-a.usaa.com/v1/bank/member-communications/consumer-lending-notifications
-  pilot-api:
-    base-url: https://intapi-inf.usaa.com/v4/pilot-api/members
-    pilot-name: CL_MEMBER_NOTIFICATIONS_PILOT
-------------------------------------------------
-application-dev.yml
--------
-logging:
-  level:
-    com.usaa.bk.cl.member.notifications: DEBUG
-    org.springframework: INFO
-    org.apache.kafka: INFO
+// Ensure all compile tasks use Java 21
+tasks.withType(JavaCompile) {
+    options.release = 21
+}
 
-management:
-  endpoints:
-    web:
-      exposure:
-        include: '*'
-spring:
-  kafka:
-    consumer:
-      group-id: grp-bk-cl-member-notifications-bk-cl-loan-activity-kafka-consumer-${BRANCH_NAME:${CI_COMMIT_REF_SLUG:${USER:unknown}}}
+gitProperties {
+    dateFormat = "yyyy-MM-dd'T'HH:mmZ"
+    dateFormatTimeZone = "CST"
+}
 
-usaa:
-  credentials:
-    credential-accounts:
-      kafka:
-        user-name: BKCLMBRNOTIFDA
-        password: IGNORED
-      consumer-api-client:
-        user-name: BKCLMBRNOTIFDA
-        password: IGNORED
-  # Shared API key configuration - DEV api-key
-  api-key: f58ae760-7c55-4130-b299-0568c0ccd2c1
-  # Base URL configurations
-  consumer-lending-member-notifications-api:
-    base-url: https://rintapi-bank-a.usaa.com/v1/bank/member-communications/consumer-lending-notifications
-  pilot-api:
-    base-url: https://rintapi-inf.usaa.com/v4/pilot-api/members
+springBoot {
+    buildInfo()
+}
 
 
 
+node {
+   download = false
+}
+
+
+tasks.register('installNewman', NpmTask) {
+    args = ['install', 'newman@6.2.1', '--strict-ssl=false', '--save-dev']
+}
+
+tasks.register('postman', NpxTask) {
+    dependsOn installNewman
+    command = 'newman'
+    def environmentFile = System.getenv("POSTMAN_ENVIRONMENT_FILE") ?: "src/integrationTest/postman/bk-cl-loan-activity-kafka-consumer_dev.postman_environment.json"
+    args = [
+            'run', '--disable-unicode',
+            '--environment', environmentFile,
+            'src/integrationTest/postman/bk-cl-loan-activity-kafka-consumer.postman_collection.json',
+            '-k', '-r', 'cli,junit,json',
+            '--reporter-junit-export', './build/test-results/postman/newman_junit.xml',
+            '--reporter-json-export', './build/test-results/postman/newman_json.json'
+    ]
+}
+
+jar {
+    // We don"t need the "plain" jar; we only need the "boot" jar. That would create two different jars,
+    // and that also messes with our startup scripts.
+    enabled = false
+}
+
+configurations.all {
+        resolutionStrategy {
+            eachDependency { DependencyResolveDetails details ->
+                if (details.requested.group == 'org.apache.commons'
+                        && details.requested.name == 'commons-compress') {
+                    details.useVersion '1.27.1'
+                    details.because 'Fix for vulnurability CVE-2024-25710'
+                }
+                if (details.requested.group == 'org.apache.avro'
+                        && details.requested.name == 'avro') {
+                    details.useVersion '1.12.0'
+                    details.because 'Fix for vulnerability CVE-2024-47561'
+                }
+                if (details.requested.group == 'commons-beanutils'
+                        && details.requested.name == 'commons-beanutils') {
+                    details.useVersion '1.11.0'
+                    details.because 'Fix for vulnerability CVE-2025-48734'
+                }
+                if (details.requested.group == 'commons-lang3'
+                        && details.requested.name == 'commons-lang3') {
+                    details.useVersion '3.18.0'
+                    details.because 'Fix for vulnerability CVE-2025-48924'
+                }
+            }
+        }
+    }
+
+repositories {
+    ['usaa-mvn',
+     'usaa-mvn-internal',
+     'mvn-remote-central',
+     'usaa-mvn-internal-managed',
+     'usaa-mvn-internal-managed-snapshots',
+     'usaa-mvn-tp-vendor',
+     'confluent-mvn',
+     'confluent-mvn-cache'].each { repo ->
+        maven {
+            credentials {
+                username = "${maven_user}"
+                password = "${maven_pass}"
+            }
+            url "https://repo.usaa.com/artifactory/$repo"
+        }
+    }
+    maven { url "https://repo.usaa.com/artifactory/usaa-mvn-internal" }
+}
+
+dependencies {
+    // Spring Dependencies
+    implementation 'org.springframework.boot:spring-boot-starter-validation'
+    implementation 'org.springframework.boot:spring-boot-starter-web'
+    implementation 'org.springframework.boot:spring-boot-starter-webflux'
+    implementation "org.springframework.boot:spring-boot-starter-actuator"
+    implementation "org.springframework.kafka:spring-kafka"
+    annotationProcessor "org.springframework.boot:spring-boot-configuration-processor"
+
+
+    // USAA Dependencies
+    implementation 'com.usaa.grp-usaa-spring-shared:usaa-spring-boot-rest-client-starter:6.2.3'
+    implementation "com.usaa.grp-usaa-spring-shared:usaa-credentials-spring-boot-starter-conjur:${usaaConjurCredentialsVersion}"
+    implementation "com.usaa.grp-pi-kafka-spring-boot-starter:usaa-kafka-spring-boot-starter:${usaaKafkaAutoconfigurationVersion}"
+    implementation "com.usaa.grp-bk-card-platform:bk-spring-kafka-autoconfigure:${bkSpringKafkaAutoconfigureVersion}"
+
+    // Logback Dependencies
+    implementation 'net.logstash.logback:logstash-logback-encoder:8.0'
+    implementation 'ch.qos.logback:logback-access:1.4.11'
+
+    // Apache Avro Dependencies
+    implementation "io.confluent:kafka-avro-serializer:${avroSerializerVersion}"
+
+    // Metrics Dependencies
+    implementation "io.micrometer:micrometer-registry-prometheus"
+
+
+    // Testing Dependencies
+    testImplementation "org.springframework.kafka:spring-kafka-test"
+    testImplementation "org.springframework.boot:spring-boot-starter-test"
+    testImplementation "org.rocksdb:rocksdbjni:10.1.3"
+    testImplementation "io.github.hakky54:logcaptor:2.9.2"
+    testImplementation "com.squareup.okhttp3:mockwebserver:4.12.0"
+    testImplementation "io.projectreactor:reactor-test:3.6.11"
+
+}
+
+ext['netty.version'] = '4.1.118.Final'
+ext['tomcat.version'] = '10.1.41'
+
+publishing {
+    publications {
+        bootJava(MavenPublication) {
+            from components.java
+            artifact bootJar
+            versionMapping {
+                usage("java-api") {
+                    fromResolutionOf("runtimeClasspath")
+                }
+                usage("java-runtime") {
+                    fromResolutionResult()
+                }
+            }
+        }
+    }
+}
+
+artifactory {
+    contextUrl = 'https://repo.usaa.com/artifactory'
+
+    publish {
+        repository {
+            repoKey = version.endsWith("SNAPSHOT") ? "usaa-mvn-internal-managed-snapshots" : "usaa-mvn-internal-managed"
+            username = "${maven_user}"
+            password = "${maven_pass}"
+        }
+        defaults {
+            properties = ['artifactory.licenses': 'USAA-Internal']
+
+            publications('bootJava')
+        }
+    }
+}
+
+// Customize configuration to support integration tests and Spring Boot devtools
+configurations {
+    integrationTestImplementation.extendsFrom testImplementation
+    integrationTestRuntimeOnly.extendsFrom testRuntimeOnly
+    integrationTestCompile.extendsFrom testCompile
+    integrationTestCompileOnly.extendsFrom testCompileOnly
+    integrationTestAnnotationProcessor.extendsFrom testAnnotationProcessor
+
+    developmentOnly
+    runtimeClasspath {
+        extendsFrom developmentOnly
+    }
+}
+
+sourceSets {
+    integrationTest {
+        compileClasspath += sourceSets.main.output
+        compileClasspath += sourceSets.test.output
+
+        runtimeClasspath += sourceSets.main.output
+        runtimeClasspath += sourceSets.test.output
+    }
+}
+
+test {
+    useJUnitPlatform()
+    testLogging {
+        events = ["FAILED", "SKIPPED"]
+        exceptionFormat = "full"
+    }
+    reports {
+        junitXml.required = true
+        html.required = true
+    }
+}
+
+task integrationTest(type: Test) {
+    useJUnitPlatform()
+    group = "verification"
+    description = 'Integration Testing'
+    testClassesDirs = sourceSets.integrationTest.output.classesDirs
+    classpath = sourceSets.integrationTest.runtimeClasspath
+    shouldRunAfter test
+    reports {
+        junitXml.required = true
+        html.required = true
+    }
+}
+
+
+// ***** force IntelliJ mark integrationTest directory as test source ***** //
+idea {
+    module {
+        testSourceDirs += [
+                file('src/integrationTest/java')
+        ]
+    }
+}
+
+def packagesToExclude = [
+        '**/com/usaa/bk/cl/member/notifications/configuration/**',
+        '**/com/usaa/bk/cl/member/notifications/models/**',
+        '**/com/usaa/bk/cl/member/notifications/controllers/**',
+        '**/com/usaa/bk/cl/member/notifications/BkClLoanActivityKafkaConsumer.**',
+        '**/com/usaa/bank/lending/avro/**'
+]
+
+
+// ***** minimum value should be adjusted to whatever your standards require ***** //
+jacocoTestCoverageVerification {
+    afterEvaluate {
+        getClassDirectories().setFrom(classDirectories.files.collect {
+            fileTree(dir: it, exclude: packagesToExclude)
+        })
+    }
+
+    violationRules {
+        rule {
+            limit {
+                minimum = 0.80
+            }
+        }
+    }
+}
+
+// ***** Provides example of how various packages may be omitted from the report ***** //
+jacocoTestReport {
+    dependsOn test
+    reports {
+        xml.required.set(true)
+        csv.required.set(true)
+        html.required.set(true)
+        html.outputLocation.set(layout.buildDirectory.dir("reports/jacoco/test/html"))
+    }
+    afterEvaluate {
+        classDirectories.setFrom(files(classDirectories.files.collect {
+            fileTree(dir: it, exclude: packagesToExclude)
+        }))
+    }
+}
+
+compileJava.dependsOn(processResources)
+check.dependsOn jacocoTestCoverageVerification
+test.finalizedBy(project.tasks.jacocoTestReport)
+
+project.tasks["sonarqube"].dependsOn test
+sonarqube {
+    properties {
+        property "sonar.coverage.jacoco.xmlReportPaths", "${layout.buildDirectory.get()}/reports/jacoco/test/jacocoTestReport.xml"
+        property "sonar.exclusions", String.join(",", packagesToExclude)
+    }
+}
+
+test.doLast {
+    println "\nCodeCoverageReport : file://${layout.buildDirectory.get()}/reports/jacoco/test/html/index.html"
+}
+
+// snippets
+/*
+
+ ./gradlew htmlDependencyReport  --> To generate HTML with all jars dependency.
+ ./gradlew buildEnvironment  --> For Gradle Env dependency . Not for Projects
+ ./gradlew dependencyInsight --dependency <<spring-beans>>   --> To identify one library dependency graph. For eg spring-beans
+ ./gradlew dependencyUpdates   --> To list latest dependency jars
+ ./gradlew test jacocoTestReport
+ ./gradlew sonarqube -Dsonar.host.url=https://prodsonar.usaa.com -Dsonar.login=     --> Run from local using below command updates codecoverage in prodsonar
+
+*/
