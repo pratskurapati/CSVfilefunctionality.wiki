@@ -1,593 +1,650 @@
-----------WebClientConfiguration---------------
 
+-------------EventHelper----------
 @Slf4j
-@Configuration
-public class WebClientConfiguration {
-    private static final String CONSUMER_API_SERVICE_ACCOUNT_NAME = "consumer-api-client";
+public class EventHelper {
 
-    private static final String API_KEY_HEADER = "api-key";
+    static Random random = new Random();
+    /**
+     * Validates and generates a ClEvent object with default values for missing fields.
+     *
+     * @param clEvent The ClEvent object to validate and generate.
+     * @return A validated and generated ClEvent object.
+     */
+    public static ClEvent validateAndGenerateClEvent(ClEvent clEvent) {
 
-    @Bean("clMemberNotificationsClient")
-    public WebClient buildCLMemberNotificationsClient(@Value("${usaa.api-key}") String apiKey,
-                                                 @Value("${usaa.consumer-lending-member-notifications-api.base-url}") String baseUrl,
-                                                 AuthorizationProvider idClaimAuth) {
-        WebClient.Builder webClientBuilder = WebClient.builder();
-        return webClientBuilder
-                .defaultHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                .defaultHeader(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE)
-                .defaultHeader(API_KEY_HEADER, apiKey)
-                .baseUrl(baseUrl)
-                .filter(idClaimAuth.exchangeFilterFunction(CONSUMER_API_SERVICE_ACCOUNT_NAME, AuthorizationProvider.ID_CLAIM_PROVIDER_NAME))
-                .filter(LogFilter.logRequest())
-                .filter(LogFilter.logResponse())
-                .build();
-    }
-
-
-    @Bean("pilotWebClient")
-    public WebClient buildPilotClient(@Value("${usaa.api-key}") String apiKey,
-                                                      @Value("${usaa.pilot-api.base-url}") String baseUrl) {
-        WebClient.Builder webClientBuilder = WebClient.builder();
-        return webClientBuilder
-                .defaultHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                .defaultHeader(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE)
-                .defaultHeader(API_KEY_HEADER, apiKey)
-                .baseUrl(baseUrl)
-                .filter(LogFilter.logRequest())
-                .filter(LogFilter.logResponse())
-                .build();
-    }
-
-}
-----------------------------------------------------------------------------------------------------------
-------AvroEventHelper--------
-public class AvroEventHelper {
-    public static ApplicationEvent buildApplicationEvent(ClEvent clEvent) {
         if (clEvent == null) {
-            return null; // Return null if input is null
+            clEvent = new ClEvent();
         }
 
-        ApplicationEvent.Builder applicationEventBuilder = ApplicationEvent.newBuilder();
+        // Check and generate ID
+        if (clEvent.getId() == null || clEvent.getId().isEmpty()) {
+            clEvent.setId(String.valueOf((long) (Math.random() * 1_000_000_000L)));
+        }
 
-        // Map simple fields
-        applicationEventBuilder.setId(clEvent.getId());
-        applicationEventBuilder.setCreatedDate(clEvent.getCreatedDate());
-        applicationEventBuilder.setCreatedBy(clEvent.getCreatedBy());
-        applicationEventBuilder.setLastModifiedDate(clEvent.getLastModifiedDate());
-        applicationEventBuilder.setLastModifiedBy(clEvent.getLastModifiedBy());
-        applicationEventBuilder.setSubmissionDate(clEvent.getSubmissionDate());
-        applicationEventBuilder.setState(mapClEventStateToApplicationState(clEvent.getState()));
-        applicationEventBuilder.setOriginationChannel(mapOriginationChannel(clEvent.getOriginationChannel()));
-        applicationEventBuilder.setPaycheckFrequency(mapFrequency(clEvent.getPaycheckFrequency()));
-        applicationEventBuilder.setPurchaseSource(clEvent.getPurchaseSource());
-//        applicationEventBuilder.setRequestedAmount(clEvent.getRequestedAmount());
-        applicationEventBuilder.setLoanPurpose(mapLoanPurpose(clEvent.getLoanPurpose()));
-        applicationEventBuilder.setLoanType(mapLoanType(clEvent.getLoanType()));
-        applicationEventBuilder.setSpecialCategory(mapSpecialCategory(clEvent.getSpecialCategory()));
-        applicationEventBuilder.setUseOfFunds(mapUseOfFunds(clEvent.getUseOfFunds()));
-        applicationEventBuilder.setOriginationTerritory(clEvent.getOriginationTerritory());
-        applicationEventBuilder.setSessionRiskScore(clEvent.getSessionRiskScore());
-        applicationEventBuilder.setIsLoanAccountBankError(clEvent.getIsLoanAccountBankError());
+        // Check and generate Created Date
+        if (clEvent.getCreatedDate() == 0) {
+            clEvent.setCreatedDate(Instant.now().toEpochMilli());
+        }
 
-        // Map nested objects and lists
-        applicationEventBuilder.setApplicants(buildApplicants(clEvent.getApplicants()));
-        applicationEventBuilder.setAmlSubmission(buildAmlSubmissions(clEvent.getAmlSubmission()));
-        applicationEventBuilder.setSecuredDetails(mapSecuredDetails(clEvent.getSecuredDetails()));
-        applicationEventBuilder.setRefinanceInformation(mapRefinanceInformation(clEvent.getRefinanceInformation()));
-        applicationEventBuilder.setProductDetails(mapProductDetails(clEvent.getProductDetails()));
+        // Check and generate Created By
+        if (clEvent.getCreatedBy() == null || clEvent.getCreatedBy().isEmpty()) {
+            clEvent.setCreatedBy("UN99999");
+        }
 
-        return applicationEventBuilder.build();
+        // Check and generate Last Modified Date
+        if (clEvent.getLastModifiedDate() == null) {
+            clEvent.setLastModifiedDate(Instant.now().toEpochMilli());
+        }
+
+        // Check and generate Last Modified By
+        if (clEvent.getLastModifiedBy() == null || clEvent.getLastModifiedBy().isEmpty()) {
+            clEvent.setLastModifiedBy("UN99999");
+        }
+
+        // Check and generate Submission Date
+        if (clEvent.getSubmissionDate() == null) {
+            clEvent.setSubmissionDate(Instant.now().toEpochMilli());
+        }
+        String memberGuid = UUID.randomUUID().toString();
+
+        // Validate and generate AmlSubmission
+        clEvent.setAmlSubmission(EventHelper.validateAndGenerateAmlSubmissions(clEvent.getAmlSubmission()));
+
+        // Check and set default values for other fields
+        if (clEvent.getState() == null || clEvent.getState().isEmpty()) {
+            clEvent.setState("Default State");
+        }
+        if (clEvent.getOriginationChannel() == null || clEvent.getOriginationChannel().isEmpty()) {
+            clEvent.setOriginationChannel("Default Channel");
+        }
+        // Validate and set default for purchaseSource
+        if (clEvent.getPurchaseSource() == null || clEvent.getPurchaseSource().isEmpty()) {
+            clEvent.setPurchaseSource("Default Purchase Source");
+        }
+
+        // Validate and set default for paycheckFrequency
+        if (clEvent.getPaycheckFrequency() == null || clEvent.getPaycheckFrequency().isEmpty()) {
+            clEvent.setPaycheckFrequency("Default Frequency");
+        }
+
+        // Validate and set default for requestedAmount
+        if (clEvent.getRequestedAmount() == null || clEvent.getRequestedAmount().compareTo(BigDecimal.ZERO) <= 0) {
+            clEvent.setRequestedAmount(BigDecimal.valueOf(1000.99)); // Default amount
+        }
+
+        // Validate and generate Applicants
+        clEvent.setApplicants(EventHelper.validateAndGenerateApplicants(clEvent.getApplicants()));
+
+        if (clEvent.getLoanPurpose() == null || clEvent.getLoanPurpose().isEmpty()) {
+            clEvent.setLoanPurpose("Default Purpose");
+        }
+        if (clEvent.getLoanType() == null || clEvent.getLoanType().isEmpty()) {
+            clEvent.setLoanType("Default Type");
+        }
+        // Validate and set default for specialCategory
+        if (clEvent.getSpecialCategory() == null || clEvent.getSpecialCategory().isEmpty()) {
+            clEvent.setSpecialCategory("Default Special Category");
+        }
+
+        // Validate and set default for useOfFunds
+        if (clEvent.getUseOfFunds() == null || clEvent.getUseOfFunds().isEmpty()) {
+            clEvent.setUseOfFunds("Default Use of Funds");
+        }
+
+        // Validate and set default for originationTerritory
+        if (clEvent.getOriginationTerritory() == null || clEvent.getOriginationTerritory().isEmpty()) {
+            clEvent.setOriginationTerritory("Default Origination Territory");
+        }
+        // Validate and set default for sessionRiskScore
+        if (clEvent.getSessionRiskScore() == null || clEvent.getSessionRiskScore() <= 0) {
+            clEvent.setSessionRiskScore(50); // Default risk score
+        }
+        // Validate and set default for isLoanAccountBankError
+        if (clEvent.getIsLoanAccountBankError() == null) {
+            clEvent.setIsLoanAccountBankError(false);
+        }
+        clEvent.setSecuredDetails(EventHelper.validateAndGenerateSecuredDetails(clEvent.getSecuredDetails()));
+        clEvent.setRefinanceInformation(
+                EventHelper.validateAndGenerateRefinanceInformation(clEvent.getRefinanceInformation()));
+        clEvent.setProductDetails(EventHelper.validateAndGenerateProductDetails(clEvent.getProductDetails()));
+        return clEvent;
     }
 
 
+    public static List<ClEvent.AmlSubmission> validateAndGenerateAmlSubmissions(List<ClEvent.AmlSubmission> amlSubmissions) {
+    if (amlSubmissions == null || amlSubmissions.isEmpty()) {
+        amlSubmissions = new ArrayList<>();
+        amlSubmissions.add(new ClEvent.AmlSubmission());
+    }
 
-    public static List<Accounts> mapAccounts(List<ClEvent.RefinanceInformation.Account> clAccounts) {
-        if (clAccounts == null || clAccounts.isEmpty()) {
-            return new ArrayList<>(); // Return an empty list if input is null or empty
+    for (ClEvent.AmlSubmission amlSubmission : amlSubmissions) {
+        if (amlSubmission == null) {
+            amlSubmission = new ClEvent.AmlSubmission();
         }
 
-        List<Accounts> accountsList = new ArrayList<>();
-        for (ClEvent.RefinanceInformation.Account clAccount : clAccounts) {
+        // Check and generate ID
+        if (amlSubmission.getId() == null || amlSubmission.getId().isEmpty()) {
+            amlSubmission.setId(generate27DigitNumber());
+        }
 
-            if (clAccount == null) {
-                return null; // Return null if input is null
+        // Check and generate Member GUID
+        if (amlSubmission.getMemberGuid() == null || amlSubmission.getMemberGuid().isEmpty()) {
+            amlSubmission.setMemberGuid(UUID.randomUUID().toString());
+        }
+
+        // Check and generate Responses
+        if (amlSubmission.getResponses() == null || amlSubmission.getResponses().isEmpty()) {
+            List<ClEvent.AmlSubmission.Response> responses = new ArrayList<>();
+            for (int i = 0; i < 2; i++) { // Generate 2 mock responses
+                ClEvent.AmlSubmission.Response response = new ClEvent.AmlSubmission.Response();
+                response.setQuestion("Mock Question " + (i + 1));
+                response.setAnswer("Mock Answer " + (i + 1));
+                responses.add(response);
+            }
+            amlSubmission.setResponses(responses);
+        } else {
+            // Validate existing responses
+            for (ClEvent.AmlSubmission.Response response : amlSubmission.getResponses()) {
+                if (response.getQuestion() == null || response.getQuestion().isEmpty()) {
+                    response.setQuestion("Default Question");
+                }
+                if (response.getAnswer() == null || response.getAnswer().isEmpty()) {
+                    response.setAnswer("Default Answer");
+                }
+            }
+        }
+    }
+
+    return amlSubmissions;
+}
+
+    private static String generate27DigitNumber() {
+
+        StringBuilder number = new StringBuilder("1"); // Ensure the first digit is not zero
+        for (int i = 1; i < 27; i++) {
+            number.append(random.nextInt(10)); // Append random digits (0-9)
+        }
+        return number.toString();
+    }
+
+    public static List<ClEvent.Applicant> validateAndGenerateApplicants(List<ClEvent.Applicant> applicants) {
+        if (applicants == null || applicants.isEmpty()) {
+            applicants = new ArrayList<>();
+            applicants.add(new ClEvent.Applicant());
+        }
+
+        for (ClEvent.Applicant applicant : applicants) {
+            if (applicant == null) {
+                applicant = new ClEvent.Applicant();
             }
 
-            Accounts.Builder accountsBuilder = Accounts.newBuilder();
-
-            accountsBuilder.setLoanAccountId(clAccount.getLoanAccountId());
-            accountsBuilder.setDisplayAccountNumber(clAccount.getDisplayAccountNumber());
-            accountsBuilder.setAccountHolderGuid(clAccount.getAccountHolderGuid());
-
-            if (clAccount.getPayoffAmount() != null) {
-                accountsBuilder.setPayoffAmount(clAccount.getPayoffAmount());
-            } else {
-                accountsBuilder.setPayoffAmount(null);
+            // Check and generate ID
+            if (applicant.getId() == null || applicant.getId().isEmpty()) {
+                applicant.setId(UUID.randomUUID().toString());
             }
 
-            accountsBuilder.setRecipientId(clAccount.getRecipientId());
-
-            if (clAccount.getMonthlyPayment() != null) {
-                accountsBuilder.setMonthlyPayment(clAccount.getMonthlyPayment());
-
-            } else {
-                accountsBuilder.setMonthlyPayment(null);
-            }
-            accountsList.add(accountsBuilder.build());
-        }
-
-        return accountsList;
-    }
-
-
-    public static RefinanceInformation mapRefinanceInformation(ClEvent.RefinanceInformation clRefinanceInformation) {
-        if (clRefinanceInformation == null) {
-            return null; // Return null if input is null
-        }
-
-        RefinanceInformation.Builder refinanceInformationBuilder = RefinanceInformation.newBuilder();
-
-        // Map accounts
-        if (clRefinanceInformation.getAccounts() != null) {
-
-            refinanceInformationBuilder.setAccounts(mapAccounts(clRefinanceInformation.getAccounts()));
-        }
-
-        return refinanceInformationBuilder.build();
-    }
-
-    /**
-     *
-     * @param clProductDetails
-     * @return
-     */
-    public static ProductDetails mapProductDetails(ClEvent.ProductDetails clProductDetails) {
-        if (clProductDetails == null) {
-            return null; // Return null if input is null
-        }
-
-        ProductDetails.Builder productDetailsBuilder = ProductDetails.newBuilder();
-        productDetailsBuilder.setMinimumAmount(clProductDetails.getMinimumAmount());
-        productDetailsBuilder.setMaximumAmount(clProductDetails.getMaximumAmount());
-        return productDetailsBuilder.build();
-    }
-
-    /**
-     * Maps the ClEvent secured details collateral to the corresponding Collateral object.
-     *
-     * @param clCollateral The collateral of the ClEvent.
-     * @return The corresponding Collateral object.
-     */
-    public static Collateral mapCollateral(ClEvent.SecuredDetails.Collateral clCollateral) {
-        if (clCollateral == null) {
-            return null; // Return null if input is null
-        }
-
-        Collateral.Builder collateralBuilder = Collateral.newBuilder();
-        collateralBuilder.setDisplayAgeCategory(clCollateral.getDisplayAgeCategory());
-        return collateralBuilder.build();
-    }
-
-
-    /**
-     * Maps the ClEvent secured details to the corresponding SecuredDetails object.
-     *
-     * @param clSecuredDetails The secured details of the ClEvent.
-     * @return The corresponding SecuredDetails object.
-     */
-    public static SecuredDetails mapSecuredDetails(ClEvent.SecuredDetails clSecuredDetails) {
-        if (clSecuredDetails == null) {
-            return null; // Return null if input is null
-        }
-
-        SecuredDetails.Builder securedDetailsBuilder = SecuredDetails.newBuilder();
-
-        securedDetailsBuilder.setIsTradingInCollateral(clSecuredDetails.isTradingInCollateral());
-        securedDetailsBuilder.setTradeInMonthlyPayment(clSecuredDetails.getTradeInMonthlyPayment());
-        securedDetailsBuilder.setIsLeaseBuyOut(clSecuredDetails.getIsLeaseBuyOut());
-        securedDetailsBuilder.setLeaseMonthlyPayment(clSecuredDetails.getLeaseMonthlyPayment());
-        securedDetailsBuilder.setPlannedPurchaseWindow(clSecuredDetails.getPlannedPurchaseWindow());
-
-        if (clSecuredDetails.getCollateral() != null) {
-            securedDetailsBuilder.setCollateral(mapCollateral(clSecuredDetails.getCollateral()));
-        }
-
-        securedDetailsBuilder.setIsDwellingOrResidence(clSecuredDetails.getIsDwellingOrResidence());
-
-        return securedDetailsBuilder.build();
-    }
-
-
-    /**
-     * Maps the ClEvent use of funds to the corresponding UseOfFunds enum.
-     *
-     * @param clUseOfFunds The use of funds of the ClEvent.
-     * @return The corresponding UseOfFunds enum.
-     */
-    public static UseOfFunds mapUseOfFunds(String clUseOfFunds) {
-        if (clUseOfFunds == null || clUseOfFunds.isEmpty()) {
-            return null; // Return null if input is null or empty
-        }
-
-        switch (clUseOfFunds.toUpperCase()) {
-            case "ADOPTION":
-                return UseOfFunds.ADOPTION;
-            case "CONTRACTOR_REPAIR":
-                return UseOfFunds.CONTRACTOR_REPAIR;
-            case "DEBT_CONSOLIDATION":
-                return UseOfFunds.DEBT_CONSOLIDATION;
-            case "FAMILY_OR_EMERGENCY":
-                return UseOfFunds.FAMILY_OR_EMERGENCY;
-            case "INVESTMENTS":
-                return UseOfFunds.INVESTMENTS;
-            case "LEGAL_FEES":
-                return UseOfFunds.LEGAL_FEES;
-            case "MOVING":
-                return UseOfFunds.MOVING;
-            case "OTHER_COLLATERAL_PURCHASE":
-                return UseOfFunds.OTHER_COLLATERAL_PURCHASE;
-            case "PURCHASE_PROPERTY":
-                return UseOfFunds.PURCHASE_PROPERTY;
-            case "SHORT_SALE":
-                return UseOfFunds.SHORT_SALE;
-            case "TAXES":
-                return UseOfFunds.TAXES;
-            case "VACATION":
-                return UseOfFunds.VACATION;
-            case "WEDDING_OR_ENGAGEMENT":
-                return UseOfFunds.WEDDING_OR_ENGAGEMENT;
-            case "EMERGENCY_EXPENSES":
-                return UseOfFunds.EMERGENCY_EXPENSES;
-            case "PROPERTY_HOME_IMPROVEMENT":
-                return UseOfFunds.PROPERTY_HOME_IMPROVEMENT;
-            case "LIFE_FAMILY_EVENT":
-                return UseOfFunds.LIFE_FAMILY_EVENT;
-            case "PURCHASE_NEW_LV":
-                return UseOfFunds.PURCHASE_NEW_LV;
-            case "PURCHASE_USED_LV":
-                return UseOfFunds.PURCHASE_USED_LV;
-            case "OTHER_MAJOR_EXPENSE":
-                return UseOfFunds.OTHER_MAJOR_EXPENSE;
-            default:
-                return null; // Return null for unrecognized values
-        }
-    }
-    /**
-     * Maps the ClEvent special category to the corresponding SpecialCategory enum.
-     *
-     * @param clSpecialCategory The special category of the ClEvent.
-     * @return The corresponding SpecialCategory enum.
-     */
-    public static SpecialCategory mapSpecialCategory(String clSpecialCategory) {
-        if (clSpecialCategory == null || clSpecialCategory.isEmpty()) {
-            return null; // Return null if input is null or empty
-        }
-
-        switch (clSpecialCategory.toUpperCase()) {
-
-            case "GOVERNMENT_SHUTDOWN":
-                return SpecialCategory.GOVERNMENT_SHUTDOWN;
-            case "DISASTER":
-                return SpecialCategory.DISASTER;
-            case "PRECOMMISSION":
-                return SpecialCategory.PRECOMMISSION;
-            case "ACADEMY":
-                return SpecialCategory.ACADEMY;
-            default:
-                return null; // Return null for unrecognized values
-        }
-    }
-
-    /**
-     * Maps the ClEvent loan type to the corresponding LoanType enum.
-     *
-     * @param clLoanType The loan type of the ClEvent.
-     * @return The corresponding LoanType enum.
-     */
-    public static LoanType mapLoanType(String clLoanType) {
-        if (clLoanType == null || clLoanType.isEmpty()) {
-            return null; // Return null if input is null or empty
-        }
-
-        switch (clLoanType.toUpperCase()) {
-            case "PERSONAL":
-                return LoanType.PERSONAL;
-            case "FINANCE_A_PURCHASE":
-                return LoanType.FINANCE_A_PURCHASE;
-            case "RENEW_EXISTING_USAA_LOAN":
-                return LoanType.RENEW_EXISTING_USAA_LOAN;
-            case "REFINANCE_NON_USAA_LOAN":
-                return LoanType.REFINANCE_NON_USAA_LOAN;
-            default:
-                return null; // Return null for unrecognized values
-        }
-    }
-
-
-    /**
-     * Maps the ClEvent loan purpose to the corresponding LoanPurpose enum.
-     *
-     * @param clLoanPurpose The loan purpose of the ClEvent.
-     * @return The corresponding LoanPurpose enum.
-     */
-    public static LoanPurpose mapLoanPurpose(String clLoanPurpose) {
-        if (clLoanPurpose == null || clLoanPurpose.isEmpty()) {
-            return null; // Return null if input is null or empty
-        }
-
-        switch (clLoanPurpose.toUpperCase()) {
-        case "UNSECURED":
-            return LoanPurpose.UNSECURED;
-        case "AUTO":
-            return LoanPurpose.AUTO;
-        case "BOAT":
-            return LoanPurpose.BOAT;
-        case "RECREATIONAL_VEHICLE":
-            return LoanPurpose.RECREATIONAL_VEHICLE;
-        case "LEISURE_VEHICLE":
-            return LoanPurpose.LEISURE_VEHICLE;
-        case "MOTORCYCLE":
-            return LoanPurpose.MOTORCYCLE;
-        default:
-            return LoanPurpose.UNSECURED;
-        }
-
-    }
-
-
-
-    /**
-     * Maps the ClEvent applicant type to the corresponding ApplicantType enum.
-     *
-     * @param clApplicantType The applicant type of the ClEvent.
-     * @return The corresponding ApplicantType enum.
-     */
-    public static ApplicantType mapApplicantType(String clApplicantType) {
-        if (clApplicantType == null || clApplicantType.isEmpty()) {
-            return null; // Return null if input is null or empty
-        }
-
-        switch (clApplicantType.toUpperCase()) {
-            case "PRIMARY":
-                return ApplicantType.PRIMARY;
-            case "COAPPLICANT":
-                return ApplicantType.COAPPLICANT;
-            case "NBOC":
-                return ApplicantType.NBOC;
-            default:
-                return null; // Return null for unrecognized values
-        }
-    }
-
-    /**
-     * Converts a list of ClEvent.Applicant objects to a list of Avro Applicant objects.
-     *
-     * @param clApplicants The list of ClEvent.Applicant objects.
-     * @return The list of Avro Applicant objects.
-     */
-    public static List<Applicant> buildApplicants(List<ClEvent.Applicant> clApplicants) {
-        if (clApplicants == null || clApplicants.isEmpty()) {
-            return new ArrayList<>(); // Return an empty list if input is null or empty
-        }
-
-        List<Applicant> applicants = new ArrayList<>();
-
-        for (ClEvent.Applicant clApplicant : clApplicants) {
-            if (clApplicant == null) {
-                continue; // Skip null entries
+            // Check and generate Application ID
+            if (applicant.getApplicationId() == null || applicant.getApplicationId().isEmpty()) {
+                applicant.setApplicationId(UUID.randomUUID().toString());
             }
 
-            // Map ClEvent.Applicant to Avro Applicant
-            Applicant applicant = Applicant.newBuilder()
-                    .setId(clApplicant.getId())
-                    .setApplicationId(clApplicant.getApplicationId())
-                    .setMemberGuid(clApplicant.getMemberGuid())
-                    .setHasPowerOfAttorney(clApplicant.isHasPowerOfAttorney())
-                    .setType(mapApplicantType(clApplicant.getType()))
-                    .setIsValidationMember(clApplicant.isValidationMember())
-                    .setIsIntentToApplyForJointCredit(clApplicant.isIntentToApplyForJointCredit())
-                    .setIsFirstBankProduct(clApplicant.isFirstBankProduct())
-                    .build();
+            // Check and generate Member GUID
+            if (applicant.getMemberGuid() == null || applicant.getMemberGuid().isEmpty()) {
+                applicant.setMemberGuid(UUID.randomUUID().toString());
+            }
 
-            applicants.add(applicant);
+            // Set default values for boolean fields
+            if (!applicant.isHasPowerOfAttorney()) {
+                applicant.setHasPowerOfAttorney(false);
+            }
+            if (!applicant.isValidationMember()) {
+                applicant.setValidationMember(false);
+            }
+            if (!applicant.isIntentToApplyForJointCredit()) {
+                applicant.setIntentToApplyForJointCredit(false);
+            }
+            if (!applicant.isFirstBankProduct()) {
+                applicant.setFirstBankProduct(false);
+            }
+
+            // Check and set default type if missing
+            if (applicant.getType() == null || applicant.getType().isEmpty()) {
+                applicant.setType("Default Type");
+            }
         }
 
         return applicants;
     }
 
 
-    /**
-     * Maps the ClEvent frequency to the corresponding Frequency enum.
-     *
-     * @param clFrequency The frequency of the ClEvent.
-     * @return The corresponding Frequency enum.
-     */
-    public static Frequency mapFrequency(String clFrequency) {
-        if (clFrequency == null || clFrequency.isEmpty()) {
-            return null; // Return null if input is null or empty
+
+
+    public static ClEvent.SecuredDetails validateAndGenerateSecuredDetails(ClEvent.SecuredDetails securedDetails) {
+        if (securedDetails == null) {
+            securedDetails = new ClEvent.SecuredDetails();
         }
 
-        switch (clFrequency.toUpperCase()) {
-            case "ANNUAL":
-                return Frequency.ANNUAL;
-            case "BIWEEKLY":
-                return Frequency.BIWEEKLY;
-            case "MONTHLY":
-                return Frequency.MONTHLY;
-            case "SEMIMONTHLY":
-                return Frequency.SEMIMONTHLY;
-            case "WEEKLY":
-                return Frequency.WEEKLY;
-            default:
-                return null; // Return null for unrecognized values
-        }
-    }
-    /**
-     * Maps the ClEvent origination channel to the corresponding OriginationChannel enum.
-     *
-     * @param clOriginationChannel The origination channel of the ClEvent.
-     * @return The corresponding OriginationChannel enum.
-     */
-    public static OriginationChannel mapOriginationChannel(String clOriginationChannel) {
-        if (clOriginationChannel == null || clOriginationChannel.isEmpty()) {
-            return OriginationChannel.UNKNOWN; // Default to UNKNOWN if input is null or empty
+        // Check and set default for isTradingInCollateral
+        if (!securedDetails.isTradingInCollateral()) {
+            securedDetails.setTradingInCollateral(false);
         }
 
-        switch (clOriginationChannel.toUpperCase()) {
-            case "DOTCOM":
-                return OriginationChannel.DOTCOM;
-            case "MOBILE":
-                return OriginationChannel.MOBILE;
-            case "MSR":
-                return OriginationChannel.MSR;
-            default:
-                return OriginationChannel.UNKNOWN; // Default for unrecognized values
+        // Check and set default for tradeInMonthlyPayment
+        if (securedDetails.getTradeInMonthlyPayment() == null || securedDetails.getTradeInMonthlyPayment().compareTo(BigDecimal.ZERO) < 0) {
+            securedDetails.setTradeInMonthlyPayment(BigDecimal.ZERO);
         }
+
+        // Check and set default for isLeaseBuyOut
+        if (securedDetails.getIsLeaseBuyOut() == null) {
+            securedDetails.setIsLeaseBuyOut(false);
+        }
+
+        // Check and set default for leaseMonthlyPayment
+        if (securedDetails.getLeaseMonthlyPayment() == null) {
+            securedDetails.setLeaseMonthlyPayment(BigDecimal.ZERO);
+        }
+
+        // Check and set default for isDwellingOrResidence
+        if (securedDetails.getIsDwellingOrResidence() == null) {
+            securedDetails.setIsDwellingOrResidence(false);
+        }
+
+        // Check and set default for plannedPurchaseWindow
+        if (securedDetails.getPlannedPurchaseWindow() == null || securedDetails.getPlannedPurchaseWindow().isEmpty()) {
+            securedDetails.setPlannedPurchaseWindow("Default Purchase Window");
+        }
+
+        // Validate and generate Collateral
+        securedDetails.setCollateral(validateAndGenerateCollateral(securedDetails.getCollateral()));
+
+        return securedDetails;
     }
 
-
-    /**
-     * Maps the ClEvent state to the corresponding ApplicationState enum.
-     *
-     * @param clEventState The state of the ClEvent.
-     * @return The corresponding ApplicationState enum.
-     * @throws IllegalArgumentException if the input is null or empty.
-     */
-    public static ApplicationState mapClEventStateToApplicationState(String clEventState) {
-        if (clEventState == null || clEventState.isEmpty()) {
-            throw new IllegalArgumentException("ClEvent.state cannot be null or empty");
+    private static ClEvent.SecuredDetails.Collateral validateAndGenerateCollateral(ClEvent.SecuredDetails.Collateral collateral) {
+        if (collateral == null) {
+            collateral = new ClEvent.SecuredDetails.Collateral();
         }
 
-        switch (clEventState) {
-        case "APPLICATION_STARTED":
-            return ApplicationState.APPLICATION_STARTED;
-        case "APPLICATION_SUBMITTED":
-            return ApplicationState.APPLICATION_SUBMITTED;
-        case "APPLICATION_EXPIRED":
-            return ApplicationState.APPLICATION_EXPIRED;
-        case "RISK_ASSESSMENT_MANUAL_UNDERWRITING":
-            return ApplicationState.RISK_ASSESSMENT_MANUAL_UNDERWRITING;
-        case "RISK_ASSESSMENT_MANUAL_RBA":
-            return ApplicationState.RISK_ASSESSMENT_MANUAL_RBA;
-        case "RISK_ASSESSMENT_BATCH_RETRY":
-            return ApplicationState.RISK_ASSESSMENT_BATCH_RETRY;
-        case "RISK_ASSESSMENT_MANUAL_ERROR_RESOLVER":
-            return ApplicationState.RISK_ASSESSMENT_MANUAL_ERROR_RESOLVER;
-        case "RISK_ASSESSMENT_REQUEST_ADDITIONAL_INFORMATION":
-            return ApplicationState.RISK_ASSESSMENT_REQUEST_ADDITIONAL_INFORMATION;
-        case "RISK_ASSESSMENT_REVIEW":
-            return ApplicationState.RISK_ASSESSMENT_REVIEW;
-        case "RISK_ASSESSMENT_APPROVED":
-            return ApplicationState.RISK_ASSESSMENT_APPROVED;
-        case "RISK_ASSESSMENT_DECLINED":
-            return ApplicationState.RISK_ASSESSMENT_DECLINED;
-        case "RISK_ASSESSMENT_COUNTER_OFFER":
-            return ApplicationState.RISK_ASSESSMENT_COUNTER_OFFER;
-        case "RISK_ASSESSMENT_REQUEST_ADDITIONAL_FUND":
-            return ApplicationState.RISK_ASSESSMENT_REQUEST_ADDITIONAL_FUND;
-        case "LOAN_SETUP_STARTED":
-            return ApplicationState.LOAN_SETUP_STARTED;
-        case "COMMUNICATIONS_MSR_ROUTE_TO_ESIGN":
-            return ApplicationState.COMMUNICATIONS_MSR_ROUTE_TO_ESIGN;
-        case "COMMUNICATIONS_SIGN_STARTED":
-            return ApplicationState.COMMUNICATIONS_SIGN_STARTED;
-        case "COMMUNICATIONS_ESIGN_STARTED":
-            return ApplicationState.COMMUNICATIONS_ESIGN_STARTED;
-        case "COMMUNICATIONS_ESIGN_COMPLETED":
-            return ApplicationState.COMMUNICATIONS_ESIGN_COMPLETED;
-        case "FUNDING_COMPLETED":
-            return ApplicationState.FUNDING_COMPLETED;
-        case "BOOKING_BOOKED":
-            return ApplicationState.BOOKING_BOOKED;
-        case "UNDERWRITER_DISCONTINUE":
-            return ApplicationState.UNDERWRITER_DISCONTINUE;
-        case "DISCONTINUED_CREDIT_RESCIND":
-            return ApplicationState.DISCONTINUED_CREDIT_RESCIND;
-        case "FUNDER_DISCONTINUE":
-            return ApplicationState.FUNDER_DISCONTINUE;
-        case "LOAN_SETUP_RECLOSE":
-            return ApplicationState.LOAN_SETUP_RECLOSE;
-        case "FUNDING_READY_TO_BOOK":
-            return ApplicationState.FUNDING_READY_TO_BOOK;
-        case "ELIGIBILITY_APPROVED":
-            return ApplicationState.ELIGIBILITY_APPROVED;
-        case "ELIGIBILITY_DECLINED":
-            return ApplicationState.ELIGIBILITY_DECLINED;
-        case "ELIGIBILITY_DISCONTINUED":
-            return ApplicationState.ELIGIBILITY_DISCONTINUED;
-        case "ELIGIBILITY_REVIEW":
-            return ApplicationState.ELIGIBILITY_REVIEW;
-        case "RISK_ASSESSMENT_CONDITIONAL_APPROVED":
-            return ApplicationState.RISK_ASSESSMENT_CONDITIONAL_APPROVED;
-        case "RISK_ASSESSMENT_DISCONTINUED":
-            return ApplicationState.RISK_ASSESSMENT_DISCONTINUED;
-        case "APPLICATION_DISCONTINUE_STARTED":
-            return ApplicationState.APPLICATION_DISCONTINUE_STARTED;
-        case "APPLICATION_DISCONTINUED":
-            return ApplicationState.APPLICATION_DISCONTINUED;
-        default:
-        throw new IllegalArgumentException("Unknown ClEvent.state: " + clEventState);
+        // Check and set default for displayAgeCategory
+        if (collateral.getDisplayAgeCategory() == null || collateral.getDisplayAgeCategory().isEmpty()) {
+            collateral.setDisplayAgeCategory("Default Age Category");
+        }
+
+        return collateral;
+    }
+
+    public static ClEvent.RefinanceInformation validateAndGenerateRefinanceInformation(ClEvent.RefinanceInformation refinanceInformation) {
+        if (refinanceInformation == null) {
+            refinanceInformation = new ClEvent.RefinanceInformation();
+        }
+
+        // Validate and generate accounts
+        if (refinanceInformation.getAccounts() == null) {
+            refinanceInformation.setAccounts(new ArrayList<>());
+        }
+        if (refinanceInformation.getAccounts().isEmpty()) {
+            refinanceInformation.getAccounts().add(new ClEvent.RefinanceInformation.Account());
+        }
+
+        for (ClEvent.RefinanceInformation.Account account : refinanceInformation.getAccounts()) {
+            if (account.getLoanAccountId() == null || account.getLoanAccountId().isEmpty()) {
+                account.setLoanAccountId(UUID.randomUUID().toString());
+            }
+            if (account.getPayoffDate() == null || account.getPayoffDate().isEmpty()) {
+                account.setPayoffDate("Default Payoff Date");
+            }
+            if (account.getRecipientId() == null || account.getRecipientId().isEmpty()) {
+                account.setRecipientId(UUID.randomUUID().toString());
+            }
+        }
+
+
+        // Validate and set default for cashout
+        if (refinanceInformation.getCashout() == null) {
+            refinanceInformation.setCashout("Default Cashout");
+        }
+
+        return refinanceInformation;
+    }
+
+    public static ClEvent.ProductDetails validateAndGenerateProductDetails(ClEvent.ProductDetails productDetails) {
+
+        if (productDetails == null) {
+            productDetails = new ClEvent.ProductDetails();
+        }
+
+        // Validate and set default for minimumAmount
+        if (productDetails.getMinimumAmount() == null || productDetails.getMinimumAmount().compareTo(BigDecimal.ZERO) <= 0) {
+            productDetails.setMinimumAmount(BigDecimal.valueOf(500.99).add(BigDecimal.valueOf(random.nextInt(501)))); // Default minimum amount
+        }
+
+        // Validate and set default for maximumAmount
+        if (productDetails.getMaximumAmount() == null || productDetails.getMaximumAmount().compareTo(BigDecimal.ZERO) <= 0) {
+            productDetails.setMaximumAmount(BigDecimal.valueOf(1000.99));
+            // Default maximum amount
+        }
+
+        return productDetails;
+    }
+
+    /**
+     * Generates a list of Kafka headers for a given event with the mandatory attributes
+     * Generates a list of Kafka headers for a given event with the mandatory attributes
+     *
+     * @param event The event name to include in the headers.
+     * @return A list of Kafka headers.
+     */
+    public static List<Header> generateHeaders(ClEvent event) {
+        List<Header> headers = new ArrayList<>();
+
+        //usaa_event_id
+        headers.add(new RecordHeader(Constants.HEADER_USAA_EVENT_ID, generateMockApplicationId().getBytes(StandardCharsets.UTF_8)));
+        //usaa_invocation_ts
+        headers.add(new RecordHeader(Constants.HEADER_USAA_INVOCATION_TS, String.valueOf(Instant.now().toEpochMilli()).getBytes(StandardCharsets.UTF_8)));
+        //usaa_client_instance_id
+        headers.add(new RecordHeader(Constants.HEADER_USAA_CLIENT_INSTANCE_ID, UUID.randomUUID().toString().getBytes(StandardCharsets.UTF_8)));
+        //usaa_event_name
+        String usaaEventName =  "BANK.LENDING.CLOE.APPLICATION."+event.getState();
+        headers.add(new RecordHeader(Constants.HEADER_USAA_EVENT_NAME, usaaEventName.getBytes(StandardCharsets.UTF_8)));
+        //usaa_event_ts
+        headers.add(new RecordHeader(Constants.HEADER_USAA_EVENT_TS, String.valueOf(Instant.now().toEpochMilli()).getBytes(StandardCharsets.UTF_8)));
+        //usaa_parent_event_id - Identifies the parent event, uses PARENT if none present 9 digits number
+        headers.add(new RecordHeader(Constants.HEADER_USAA_PARENT_EVENT_ID, generateMockApplicationId().getBytes(StandardCharsets.UTF_8)));
+        //Kafka_workgroup - Used for test isolation; generally the Open Shift environment or review_branch-name for review pods
+        headers.add(new RecordHeader(Constants.HEADER_KAFKA_WORKGROUP, getBranchName().getBytes(StandardCharsets.UTF_8)));
+        //cloe_event - Topic specific event name
+        headers.add(new RecordHeader(Constants.HEADER_CLOE_EVENT, event.getState().getBytes(StandardCharsets.UTF_8)));
+        headers.add(new RecordHeader(Constants.HEADER_SCHEMA_NAME, "evt_banking_consumerlending_applicationactivity-com.usaa.bank.lending.avro.application.event.ApplicationEvent".getBytes(StandardCharsets.UTF_8)));
+        headers.add(new RecordHeader(Constants.HEADER_USAA_EVENT_ID, UUID.randomUUID().toString().getBytes(StandardCharsets.UTF_8)));
+        // usaa-kafka-eventtracker-kafka_key - Used for event tracking, typically the application ID
+        headers.add(new RecordHeader(Constants.HEADER_USAA_KAFKA_EVENT_TRACKER_KAFKA_KEY, event.getId().getBytes()));
+        log.debug("branch name: {}", getBranchName());
+        return headers;
+    }
+
+    public static String generateMockApplicationId() {
+        StringBuilder number = new StringBuilder();
+        number.append(random.nextInt(9) + 1); // First digit: 1-9
+        for (int i = 1; i < 9; i++) {
+            number.append(random.nextInt(10)); // Next digits: 0-9
+        }
+        return number.toString();
+    }
+
+
+    public static ApplicationEvent generateApplicationEvent(String filePath) throws Exception {
+        ObjectMapper objectMapper = new ObjectMapper();
+
+        try (BufferedReader reader = new BufferedReader(
+                new InputStreamReader(new FileInputStream(filePath), StandardCharsets.UTF_8))) {
+            Object data = objectMapper.readValue(reader, Object.class);
+            String sData = objectMapper.writeValueAsString(data);
+            return objectMapper.readValue(sData, ApplicationEvent.class);
+        }
+    }
+
+    public static MessageHeaders generateMockEventHeaders(ApplicationEvent applicationEvent) {
+        Map<String, Object> headers = new HashMap<>();
+        headers.put(Constants.HEADER_USAA_KAFKA_EVENT_TRACKER_KAFKA_KEY, applicationEvent.getId().getBytes());
+        headers.put(Constants.HEADER_USAA_EVENT_TS, "1748360158456".getBytes());
+        headers.put(Constants.HEADER_USAA_EVENT_ID, "8e4211b4-a341-4996-978c-96b1102b999c".getBytes());
+        return new MessageHeaders(headers);
+    }
 }
+---------------------------------------------------------------------------------------
+----------------ProducerTestController-----------
+*/
+@RestController
+@AllArgsConstructor
+@Slf4j
+@Profile("!prod")
+public class ProducerTestController {
+
+    private ProducerService producerService;
+
+    private static final Random RANDOM = new Random();
+
+
+    @PostMapping(path = "/mockTopic", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
+    public ClEvent sendMockTopic(@RequestBody ClEvent mockClEvent
+                                ,@RequestParam(value = "event", required = false) String event) {
+        String cloe_event = event == null ? "" : event.trim();
+        if (cloe_event.isEmpty()) {
+            log.warn("Command parameter is missing or empty, generating a random event");
+            cloe_event = Constants.VALID_APPLICATION_STATES.get(RANDOM.nextInt(Constants.VALID_APPLICATION_STATES.size()));
+        }
+
+        log.debug("event received : {}", mockClEvent);
+        ClEvent generatedMockEvent = validateAndGenerateClEvent(mockClEvent);
+        log.debug("mockClEvent 2 : {}", generatedMockEvent);
+
+        switch (cloe_event.toLowerCase()) {
+            case "application_started":
+                generatedMockEvent.setState("APPLICATION_STARTED");
+                break;
+
+            case "risk_assessment_counter_offer":
+                generatedMockEvent.setState("RISK_ASSESSMENT_COUNTER_OFFER");
+                break;
+
+            case "risk_assessment_approved":
+                generatedMockEvent.setState("RISK_ASSESSMENT_APPROVED");
+                break;
+            case "funding_completed":
+                generatedMockEvent.setState("FUNDING_COMPLETED");
+                break;
+            default:
+                break;
+        }
+
+        ApplicationEvent applicationEvent = AvroEventHelper.buildApplicationEvent(generatedMockEvent);
+        List<Header> headers = generateHeaders(generatedMockEvent);
+        var future = producerService.sendCreateTopicCommand(applicationEvent,applicationEvent.getId(),headers);
+        future.whenComplete((result, ex) -> {
+            if (ex == null) {
+                log.info("Successfully produced message: {}", applicationEvent.getState());
+            }
+            else {
+                log.error("Exception occurred: " + ex);
+            }
+        });
+        return  mockClEvent;
+    }
+}
+-----------------------------------------------------------------------------------------------------
+---------CustomRecordFilterStrategy------------
+@Slf4j
+@Component
+public class CustomRecordFilterStrategy implements RecordFilterStrategy<Object, Object> {
+
+    private static final String UNKNOWN_VALUE = "unknown";
+
+    @Value("${RUNTIME_ENV:dev}")
+    private String runtimeEnv;
+
+    @Autowired
+    private PilotClient pilotClient;
+
+    @Override
+    public boolean filter(ConsumerRecord<Object, Object> consumerRecord) {
+        String loanApplicationId = getKafkaHeaderValue(consumerRecord.headers(), Constants.HEADER_USAA_KAFKA_EVENT_TRACKER_KAFKA_KEY);
+        String usaaEventId = getKafkaHeaderValue(consumerRecord.headers(), Constants.HEADER_USAA_EVENT_ID);
+        String usaaEventTs = getKafkaHeaderValue(consumerRecord.headers(), Constants.HEADER_USAA_EVENT_TS);
+        log.debug("Filtering record with loan application ID: {}", loanApplicationId);
+
+        if (shouldSkipDueToEnvironmentOrWorkgroup(consumerRecord)) {
+            return true;
+        }
+
+        String cloeEvent = getKafkaHeaderValue(consumerRecord.headers(), Constants.HEADER_CLOE_EVENT);
+        if (shouldSkipDueToInvalidApplicationState(cloeEvent, loanApplicationId)) {
+            return true;
+        }
+
+        if (shouldSkipDueToNullValue(consumerRecord, cloeEvent, loanApplicationId)) {
+            return true;
+        }
+
+        if (shouldSkipDueToLoanPurpose(consumerRecord)) {
+            return true;
+        }
+
+        if (shouldSkipDueToMemberNotInPilot(consumerRecord)) {
+            return true;
+        }
+
+        ApplicationEvent event = (ApplicationEvent) consumerRecord.value();
+        log.info(Constants.LOG_TRANSACTION_ACTIVITY_PROCESS_START_PREFIX + " {}, {}, {}, {}",
+                kv(Constants.LOG_APPLICATION_STATE, event.getState()),
+                kv(Constants.LOG_APPLICATION_ID, event.getId()),
+                kv(Constants.LOG_USAA_EVENT_ID, usaaEventId),
+                kv(Constants.LOG_TRANSACTION_TIME, usaaEventTs)
+        );
+        return false; // Process this record
+    }
+
+    private boolean shouldSkipDueToEnvironmentOrWorkgroup(ConsumerRecord<Object, Object> consumerRecord) {
+        if (isDevOrReviewEnvironment() && !isValidKafkaWorkgroup(consumerRecord)) {
+            log.warn("Branch header is missing or invalid. Skipping record");
+            return true;
+        }
+        return false;
+    }
+
+    private boolean shouldSkipDueToInvalidApplicationState(String cloeEvent, String loanApplicationId) {
+        if (cloeEvent == null || cloeEvent.isEmpty()) {
+            log.info("Application state header is missing or empty. Skipping record");
+            return true;
+        }
+        if (!Constants.VALID_APPLICATION_STATES.contains(cloeEvent)) {
+            log.info("Application state not in filter list. Skipping event: {} for application ID: {}",
+                    cloeEvent, loanApplicationId != null ? loanApplicationId : UNKNOWN_VALUE);
+            return true;
+        }
+        return false;
+    }
+
+    private boolean shouldSkipDueToNullValue(ConsumerRecord<Object, Object> consumerRecord, String cloeEvent, String loanApplicationId) {
+        if (consumerRecord.value() == null) {
+            log.info("Consumer record value is null. Skipping event: {} for application ID: {}",
+                    cloeEvent, loanApplicationId != null ? loanApplicationId : UNKNOWN_VALUE);
+            return true;
+        }
+        return false;
+    }
+
+    private boolean shouldSkipDueToLoanPurpose(ConsumerRecord<Object, Object> consumerRecord) {
+        if (!isValidLoanPurpose(consumerRecord)) {
+            ApplicationEvent event = (ApplicationEvent) consumerRecord.value();
+            log.info("Loan Purpose not supported. Skipping event: {} for application ID: {}",
+                    event != null ? event.getLoanPurpose() : UNKNOWN_VALUE,
+                    event != null ? event.getId() : UNKNOWN_VALUE);
+            return true;
+        }
+        return false;
+    }
+
+    private boolean shouldSkipDueToMemberNotInPilot(ConsumerRecord<Object, Object> consumerRecord) {
+        if (!isMemberInPilot(consumerRecord)) {
+            ApplicationEvent event = (ApplicationEvent) consumerRecord.value();
+            log.info("Member not in Pilot. Skipping event: {} for application ID: {}",
+                    event != null ? event.getLoanPurpose() : UNKNOWN_VALUE,
+                    event != null ? event.getId() : UNKNOWN_VALUE);
+            return true;
+        }
+        return false;
+    }
+
+    private boolean isMemberInPilot(ConsumerRecord<Object, Object> consumerRecord) {
+        ApplicationEvent event = (ApplicationEvent) consumerRecord.value();
+        // Assuming the first applicant's GUID is used for pilot check
+        //Skip the entire if primary is not in pilot
+        String memberGuid = event.getApplicants().getFirst().getMemberGuid();
+
+        if (memberGuid == null || memberGuid.isEmpty()) {
+            log.debug("Member GUID is missing. Skipping record.");
+            return false;
+        }
+        try {
+            ResponseEntity<String> response = pilotClient.isMemberInPilot(memberGuid);
+            boolean isEnrolled = HttpStatus.NO_CONTENT.equals(response.getStatusCode());
+            log.debug("Member with GUID: {}  is enrollment in pilot, continue processing", memberGuid);
+            return isEnrolled;
+        } catch (Exception e) {
+            log.error("Member {} is not enrolled in Pilot, skipping :", memberGuid);
+            return false;
+        }
+    }
+
+    private boolean isDevOrReviewEnvironment() {
+        log.debug("Checking if environment is dev or review: {}", runtimeEnv);
+        return "dev".equalsIgnoreCase(runtimeEnv) || "review".equalsIgnoreCase(runtimeEnv);
+    }
+
+    private boolean isValidKafkaWorkgroup(ConsumerRecord<Object, Object> consumerRecord) {
+        String branchName = getKafkaHeaderValue(consumerRecord.headers(), Constants.HEADER_KAFKA_WORKGROUP);
+        log.debug("branchName: {} - expected: {}", branchName, BRANCH_NAME);
+        if (branchName == null || branchName.isEmpty() || !branchName.equals(BRANCH_NAME)) {
+            log.debug("Invalid branch header: {}", branchName);
+            return false;
+        }
+        log.debug("Valid branch header: {}", branchName);
+        return true;
+    }
+
+    private boolean isValidLoanPurpose(ConsumerRecord<Object, Object> consumerRecord) {
+        ApplicationEvent event = (ApplicationEvent) consumerRecord.value();
+        return event != null && event.getLoanPurpose() == LoanPurpose.AUTO;
+    }
+}
+-----------------------------------------------------------------------------------
+-----------LogFilter----------
+
+@Slf4j
+public class LogFilter {
+    private LogFilter() {}
+
+    /**
+     * Filter to log request.
+     *
+     * @return {@link ExchangeFilterFunction} filter function for web clients
+     */
+    public static ExchangeFilterFunction logRequest() {
+        return ExchangeFilterFunction.ofRequestProcessor(
+                clientRequest -> {
+                    log.debug("Request: {} {}", clientRequest.method(), clientRequest.url());
+                    clientRequest
+                            .headers()
+                            .forEach(
+                                    (name, values) -> {
+                                        if (!"Authorization".equals(name)) {
+                                            values.forEach(value -> log.trace("headers {}={}", name, value));
+                                        }
+                                    });
+                    clientRequest
+                            .cookies()
+                            .forEach(
+                                    (name, values) -> values.forEach(
+                                            value -> log.trace("cookies {}={}", name, value)));
+                    return Mono.just(clientRequest);
+                });
     }
 
     /**
-     * Converts a list of ClEvent.AmlSubmission objects to a list of AmlSubmission objects.
+     * Filter to log response.
      *
-     * @param clAmlSubmissions The list of ClEvent.AmlSubmission objects.
-     * @return The list of AmlSubmission objects.
+     * @return {@link ExchangeFilterFunction} filter function for web clients
      */
-    public static List<AmlSubmission> buildAmlSubmissions(List<ClEvent.AmlSubmission> clAmlSubmissions) {
-        if (clAmlSubmissions == null || clAmlSubmissions.isEmpty()) {
-            return new ArrayList<>(); // Return an empty list if input is null or empty
-        }
-
-        List<AmlSubmission> amlSubmissions = new ArrayList<>();
-
-        for (ClEvent.AmlSubmission clAmlSubmission : clAmlSubmissions) {
-            if (clAmlSubmission == null) {
-                continue; // Skip null entries
-            }
-
-            // Map ClEvent.AmlSubmission to AmlSubmission
-            AmlSubmission amlSubmission = AmlSubmission.newBuilder()
-                    .setId(clAmlSubmission.getId())
-                    .setMemberGuid(clAmlSubmission.getMemberGuid())
-                    .setResponses(buildResponses(clAmlSubmission.getResponses()))
-                    .build();
-
-            amlSubmissions.add(amlSubmission);
-        }
-
-        return amlSubmissions;
-    }
-
-    /**
-     * Converts a list of ClEvent.AmlSubmission.Response objects to a list of AmlResponse objects.
-     *
-     * @param clResponses The list of ClEvent.AmlSubmission.Response objects.
-     * @return The list of AmlResponse objects.
-     */
-    private static List<AmlResponse> buildResponses(List<ClEvent.AmlSubmission.Response> clResponses) {
-        if (clResponses == null || clResponses.isEmpty()) {
-            return new ArrayList<>(); // Return an empty list if input is null or empty
-        }
-
-        List<AmlResponse> responses = new ArrayList<>();
-
-        for (ClEvent.AmlSubmission.Response clResponse : clResponses) {
-            if (clResponse == null) {
-                continue; // Skip null entries
-            }
-
-            // Map ClEvent.AmlSubmission.Response to AmlSubmission.Response
-            AmlResponse response = AmlResponse.newBuilder()
-                    .setQuestion(clResponse.getQuestion())
-                    .setAnswer(clResponse.getAnswer())
-                    .build();
-
-            responses.add(response);
-        }
-
-        return responses;
+    public static ExchangeFilterFunction logResponse() {
+        return ExchangeFilterFunction.ofResponseProcessor(
+                clientResponse -> {
+                    log.debug("Response status code: {}", clientResponse.statusCode());
+                    clientResponse
+                            .headers()
+                            .asHttpHeaders()
+                            .forEach((name, values) -> values.forEach(
+                                    value -> log.trace("response headers {}={}", name, value)));
+                    return Mono.just(clientResponse);
+                });
     }
 }
