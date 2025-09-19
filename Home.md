@@ -1,1465 +1,1282 @@
--------core_customer_api_test.go------
+----dev_env.tfvars-----
 
-package core_customer
+# For variable declarations & descriptions, see variables.tf
+vpc_id    = "vpc-0f17056961b2d650b"
+rbac_file = "rbac_dev.yml"
 
-import (
-	"net/http"
-	"testing"
+service_account_name = "BKCLMBRNOTIFDA"
 
-	"github.com/jarcoal/httpmock"
-	"github.com/prashantv/gostub"
-	"github.com/stretchr/testify/assert"
+bank_api_host       = "https://rintapi-bank.usaa.com"
+data_api_host       = "https://rintapi-data.usaa.com"
+internal_api_host   = "https://rintapi.usaa.com"
+enterprise_api_host = "https://rintapi-ent.usaa.com"
+smart_link_host     = "https://rl.usaa.us"
+pilot_api_host      = "https://rintapi-inf.usaa.com"
 
-	restyClient "prodgitlab.usaa.com/grp-bk-cl-member-notifications/bk-cl-member-notifications-api/src/internal/service/resty"
-)
+api_key = "1750219a-f40c-436c-928d-acd972a71516"
 
-func TestGetMemberNumber(t *testing.T) {
+log_level = "DEBUG"
 
-	stubs := gostub.Stub(&GetAPIKey, func() string {
-		return "mockAPIKey"
-	})
-	defer stubs.Reset()
+pilot_name = "CL_MEMBER_NOTIFICATIONS_PILOT"
 
-	stubs.Stub(&GetDataAPIHost, func() string {
-		return "https://rintapi-data.usaa.com"
-	})
-	defer stubs.Reset()
+#### SRE metrics ####
+application-activity-events_availability_slo_id = "a4c7082360eb474cbb4d3027f447fc74"
+application-activity-events_latency_slo_id      = "3a750d1f86b54841ac0f5ce0eba65c07"
 
-	httpmock.ActivateNonDefault(restyClient.Client.GetClient())
-	defer httpmock.DeactivateAndReset()
+_________________________________________________________
+--------local_env.tfvars
 
-	// Test case: core-customer returns a successful response
-	httpmock.RegisterResponder("GET", "https://rintapi-data.usaa.com/v2/enterprise/core-customer-guid/party/id/59811634-92da-47ab-835b-9d2985a5491d",
-		httpmock.NewStringResponder(http.StatusOK, `{
-												"id": "59811634-92da-47ab-835b-9d2985a5491d",
-												"usaaNumber": "055345484",
-												"usaaNumberType": "USAA",
-												"partyType": "I"
-												}`))
+# For variable declarations & descriptions, see variables.tf
+vpc_id    = "vpc-0f17056961b2d650b"
+rbac_file = "rbac_dev.yml"
 
-	res, err := GetMemberNumber("59811634-92da-47ab-835b-9d2985a5491d")
-	assert.NoError(t, err)
-	assert.Equal(t, "055345484", res.UsaaNumber)
+service_account_name = "BKCLMBRNOTIFDA"
 
-	// Test case: Hercules API returns an error response
-	httpmock.RegisterResponder("GET", "https://rintapi-data.usaa.com/v2/enterprise/core-customer-guid/party/id/test-guid-59811634-92da-47ab-835b",
-		httpmock.NewStringResponder(http.StatusInternalServerError, `Internal Server Error`))
+bank_api_host       = "https://rintapi-bank.usaa.com"
+data_api_host       = "https://rintapi-data.usaa.com"
+internal_api_host   = "https://rintapi.usaa.com"
+enterprise_api_host = "https://rintapi-ent.usaa.com"
+smart_link_host     = "https://rl.usaa.us"
+pilot_api_host      = "https://rintapi-inf.usaa.com"
 
-	_, err1 := GetMemberNumber("test-guid-59811634-92da-47ab-835b")
-	assert.Error(t, err1)
-	assert.Contains(t, err1.Error(), "Internal Server Error")
+api_key             = "1750219a-f40c-436c-928d-acd972a71516"
 
-}
-__________________________________________________________________________________
--------core_customer_api.go-----
-package core_customer
+log_level = "DEBUG"
 
-import (
-	"encoding/json"
-	"errors"
-	"net/http"
+pilot_name = "CL_MEMBER_NOTIFICATIONS_PILOT"
 
-	"prodgitlab.usaa.com/grp-bk-cl-member-notifications/bk-cl-member-notifications-api/src/internal/constant"
-	restyClient "prodgitlab.usaa.com/grp-bk-cl-member-notifications/bk-cl-member-notifications-api/src/internal/service/resty"
-	"prodgitlab.usaa.com/grp-bk-cl-member-notifications/bk-cl-member-notifications-api/src/internal/util/environment_util"
-)
+#### SRE metrics ####
+application-activity-events_availability_slo_id = "a4c7082360eb474cbb4d3027f447fc74"
+application-activity-events_latency_slo_id      = "3a750d1f86b54841ac0f5ce0eba65c07"
 
-var (
-	GetAPIKey      = environment_util.GetAPIKey
-	GetDataAPIHost = environment_util.GetDataAPIHost
-)
+######################################################################################################
+#                                          LOCAL DEVELOPMENT ONLY
+# DO NOT copy these to Test or Prod .tfvars
+######################################################################################################
 
-func GetMemberNumber(guid string) (Response, error) {
+# The lambda zip files from this path will be used to create the lambda resources during local terraform apply
+# Use any pre-existing path from the pipeline build under the publish:goreleaser:go job
+artifactory_snapshot_path = "usaa/grp-bk-cl-member-notifications/bk-cl-member-notifications-api/1.0.0-deat-2132-17bb2b5b"
 
-	resp, err := restyClient.Client.R().
-		SetHeader(constant.HeaderAccept, constant.ContentTypeJSON).
-		SetHeader(constant.HeaderAPIKey, GetAPIKey()).
-		Get(GetDataAPIHost() + "/v2/enterprise/core-customer-guid/party/id/" + guid)
+# This is the resource postfix for local development, uncomment before terraform apply
+# ci_commit_ref_name = <eagle_id>
+pipeline_env = "local"
+ci_job_id    = "local"
 
-	if err != nil {
-		return Response{}, err
-	}
+sf_max_iteration_limit = 2
 
-	if resp.StatusCode() != http.StatusOK {
-		return Response{}, errors.New("CoreCustomer API failed with status code: " + resp.Status())
-	}
+#useful commands
+#export ACCOUNT_NAME=AWS_BANK_RETAILBANKING0002_Dev
+#terraform login repo.usaa.com
+######################################################################################################
+#                                          END LOCAL DEVELOPMENT ONLY
+######################################################################################################
+__________________________________________
+-------prod_env.tfvars
+________________________
+------test_env.tfvars-----
+# For variable declarations & descriptions, see variables.tf
+vpc_id    = "vpc-0df738a473f153aea"
+rbac_file = "rbac_test.yml"
 
-	var result Response
-	err = json.Unmarshal(resp.Body(), &result)
-	if err != nil {
-		return Response{}, err
-	}
-	return result, nil
-}
+service_account_name = "BKCLMBRNOTIFTA"
+
+bank_api_host       = "https://rintapi-bank.usaa.com"
+data_api_host       = "https://rintapi-data.usaa.com"
+internal_api_host   = "https://rintapi.usaa.com"
+enterprise_api_host = "https://rintapi-ent.usaa.com"
+smart_link_host     = "https://rl.usaa.us" 
+pilot_api_host      = "https://rintapi-inf.usaa.com"
+
+api_key = "1750219a-f40c-436c-928d-acd972a71516"
+
+log_level = "INFO"
+
+pilot_name = "CL_MEMBER_NOTIFICATIONS_PILOT"
+
+#### SRE metrics ####
+application-activity-events_availability_slo_id = "a4c7082360eb474cbb4d3027f447fc74"
+application-activity-events_latency_slo_id      = "3a750d1f86b54841ac0f5ce0eba65c07"
 _____________________________________________________________
------model.go----
-package core_customer
+-----sf_notifications_orchestrator.asl.json-----
 
-type Response struct {
-	ID             string `json:"id"`
-	PartyType      string `json:"partyType"`
-	UsaaNumber     string `json:"usaaNumber"`
-	UsaaNumberType string `json:"usaaNumberType"`
+{
+  "Comment": "This step function orchestrates the workflow of sending notifications with pagination.",
+  "QueryLanguage": "JSONata",
+  "StartAt": "Set iterationCount as zero",
+  "States": {
+    "Set iterationCount as zero": {
+      "Comment": "Initialize the iterationCount variable. This value tracks how many times the step function has looped. The total number of events processed equals \"the maximum iteration count multiplied by the page size set in the Get Eligible Events state.\"",
+      "Type": "Pass",
+      "Assign": {
+        "notificationCategories": "{% $states.context.Execution.Input.categories %}",
+        "iterationCount": 0,
+        "currentCategoryIndex": 0
+      },
+      "Next": "Check Max Iteration Limit"
+    },
+    "Check Max Iteration Limit": {
+      "Comment": "Check if the iteration count has reached the maximum limit. This is not a normal scenario, but it is added as a safeguard to prevent infinite loops.",
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Condition": "{% $iterationCount >= ${MaxIterationLimit} %}",
+          "Next": "Done",
+          "Comment": "check max iteration count reached"
+        },
+        {
+          "Comment": "Check for more pages",
+          "Next": "Get Eligible Events For Notifications",
+          "Condition": "{% $lastEvaluatedKey != null and $boolean($lastEvaluatedKey) %}"
+        },
+        {
+          "Next": "Next Category",
+          "Condition": "{% $currentCategoryIndex < $count($notificationCategories) %}",
+          "Comment": "check for more categories"
+        }
+      ],
+      "Default": "Done"
+    },
+    "Get Eligible Events For Notifications": {
+      "Type": "Task",
+      "Resource": "${FetchEventsLambda}",
+      "Arguments": {
+        "pageSize": ${DynamoDbQueryPageSize},
+        "notificationCategory": "{% $notificationCategories[$currentCategoryIndex - 1] %}",
+        "exclusiveStartKey": "{% $boolean($lastEvaluatedKey) ? $lastEvaluatedKey: null %}"
+      },
+      "Next": "Process Events For Notifications",
+      "Output": {
+        "events": "{% $states.result.Events %}"
+      },
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "Comment": "ErrorHandlerForGetEligibleEvents",
+          "Next": "Fail"
+        }
+      ],
+      "Comment": "\"pageSize\" controls the record count FetchEvents lambda will retrieve from DynamoDB.",
+      "Assign": {
+        "lastEvaluatedKey": "{% $states.result.lastEvaluatedKey %}"
+      }
+    },
+    "Fail": {
+      "Type": "Fail"
+    },
+    "Process Events For Notifications": {
+      "Type": "Map",
+      "MaxConcurrency": ${ConcurrencyLimitForMap},
+      "ToleratedFailureCount": ${ConcurrencyLimitForMap * 2},
+      "Items": "{% $states.input.events %}",
+      "ItemProcessor": {
+        "StartAt": "Send Notification",
+        "States": {
+          "Send Notification": {
+            "Type": "Task",
+            "Resource": "${SendNotificationLambda}",
+            "Retry": [
+              {
+                "ErrorEquals": [
+                  "Lambda.ServiceException",
+                  "Lambda.AWSLambdaException",
+                  "Lambda.SdkClientException",
+                  "Lambda.TooManyRequestsException"
+                ],
+                "IntervalSeconds": 1,
+                "BackoffRate": 2,
+                "MaxAttempts": 3,
+                "JitterStrategy": "FULL"
+              }
+            ],
+            "Catch": [
+              {
+                "ErrorEquals": [
+                  "States.ALL"
+                ],
+                "Next": "Update Notification Status",
+                "Output": {
+                  "isSuccess": false
+                },
+                "Assign": {
+                  "notificationCategory": "{% $states.input.notificationCategory %}",
+                  "applicationId": "{% $states.input.applicationId %}",
+                  "memberGuid": "{% $states.input.memberGuid %}"
+                },
+                "Comment": "ErrorCatcherForSendNotification"
+              }
+            ],
+            "Next": "Update Notification Status",
+            "Output": {
+              "isSuccess": true,
+              "herculesRequestId": "{% $states.result.herculesRequestId %}",
+              "herculesResponseId": "{% $states.result.herculesResponseId %}",
+              "notificationTimestamp": "{% $states.result.notificationTimestamp %}"
+            },
+            "Assign": {
+              "notificationCategory": "{% $states.input.notificationCategory %}",
+              "applicationId": "{% $states.input.applicationId %}",
+              "memberGuid": "{% $states.input.memberGuid %}"
+            }
+          },
+          "Update Notification Status": {
+            "Type": "Task",
+            "Resource": "${UpdateNotificationStatusLambda}",
+            "Arguments": {
+              "myStates": "{% $states %}",
+              "isSuccess": "{% $states.input.isSuccess %}",
+              "herculesRequestId": "{%  $states.input.isSuccess ?$states.input.herculesRequestId: '' %}",
+              "herculesResponseId": "{%  $states.input.isSuccess ?$states.input.herculesResponseId: ''%}",
+              "notificationTimestamp": "{%  $states.input.isSuccess ?$states.input.notificationTimestamp: ''%}",
+              "notificationCategory": "{% $notificationCategory %}",
+              "applicationId": "{% $applicationId %}",
+              "memberGuid": "{% $memberGuid %}"
+            },
+            "End": true,
+            "Retry": [
+              {
+                "ErrorEquals": [
+                  "Lambda.ServiceException",
+                  "Lambda.AWSLambdaException",
+                  "Lambda.SdkClientException",
+                  "Lambda.TooManyRequestsException"
+                ],
+                "IntervalSeconds": 1,
+                "BackoffRate": 2,
+                "MaxAttempts": 3,
+                "JitterStrategy": "FULL"
+              }
+            ]
+          }
+        },
+        "ProcessorConfig": {
+          "Mode": "DISTRIBUTED",
+          "ExecutionType": "STANDARD"
+        }
+      },
+      "Next": "Increment Iteration Count",
+      "Label": "ProcessEventsForNotifications",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "Next": "Fail"
+        }
+      ]
+    },
+    "Increment Iteration Count": {
+      "Type": "Pass",
+      "Assign": {
+        "iterationCount": "{% $iterationCount + 1 %}"
+      },
+      "Next": "Check Max Iteration Limit"
+    },
+    "Done": {
+      "Type": "Succeed"
+    },
+    "Next Category": {
+      "Type": "Pass",
+      "Assign": {
+        "currentCategoryIndex": "{% $currentCategoryIndex + 1 %}"
+      },
+      "Next": "Get Eligible Events For Notifications"
+    }
+  }
 }
-_________________________________________________________________________________
------hercules_api_test.go-----
-package hercules
+_________________________________________________
+-----api_authorizer.tf-----
 
-import (
-	"errors"
-	"net/http"
-	"testing"
+# Provision API Authorizer
+module "api_authorizer" {
+  source         = "repo.usaa.com/usaa-terraform__usaa/terraform-aws-api-authorizer/aws"
+  version        = "7.8.0"
+  name           = local.authorizer_name
+  create_kms_key = true
 
-	"github.com/jarcoal/httpmock"
-	"github.com/prashantv/gostub"
-	"github.com/stretchr/testify/assert"
+  vpc_config = {
+    subnet_ids         = length(data.aws_subnets.private.ids) == 0 ? data.aws_subnets.primary.ids : data.aws_subnets.private.ids
+    security_group_ids = [data.aws_security_group.usaa_equinix_sg.id]
+  }
 
-	restyClient "prodgitlab.usaa.com/grp-bk-cl-member-notifications/bk-cl-member-notifications-api/src/internal/service/resty"
-)
+  use_external_cache = var.use_elasticache
+  tags               = local.tags
+  log_level          = local.aws_env == "prod" ? "info" : "debug"
+}
 
-func TestSendNotification(t *testing.T) {
-	herculesRequestBody := Request{
-		ClientSystemType:      "mockClientSystemType",
-		ComposerParty:         PartyObj{},
-		SubjectParty:          PartyObj{},
-		DeliveryRequests:      nil,
-		GenerationInformation: GenerationInformation{},
-		TrackingInformation:   TrackingInformation{},
-	}
+_______________________________________________
+-----api_gateway.tf----
+# Provision API  Gateway
 
-	// Stub the GetIDClaim function
-	stubs := gostub.Stub(&GetIDClaim, func() (string, error) {
-		return "mockIDClaim", nil
-	})
-	defer stubs.Reset()
+locals {
+  # Externally deployed API Gateway name
+  lambda_authorizer_name = module.api_authorizer.lambda_name
+}
 
-	// Stub the GetAPIKey function
-	stubs.Stub(&GetAPIKey, func() string {
-		return "mockAPIKey"
-	})
-	defer stubs.Reset()
 
-	// Stub the GetHerculesAPIHost function
-	stubs.Stub(&GetBankAPIHost, func() string {
-		return "http://mock-hercules-api-host"
-	})
-	defer stubs.Reset()
+module "api_gateway" {
+  source                     = "repo.usaa.com/usaa-terraform__usaa/terraform-aws-api-gateway/aws"
+  version                    = "10.1.0"
+  name                       = local.api_gateway_name
+  rest_api_description       = local.api_gateway_name
+  stage_name                 = "v1"
+  lambda_authorizer_name     = module.api_authorizer.lambda_name
+  enable_access_logs         = true
+  access_log_format          = file("${path.module}/default-access-log-format.json")
+  exec_log_retention_in_days = 14
+  execution_logging_level    = "INFO"
 
-	httpmock.ActivateNonDefault(restyClient.Client.GetClient())
-	defer httpmock.DeactivateAndReset()
+  vpc_endpoint_id      = data.aws_vpc_endpoint.api.id
+  xray_tracing_enabled = true
+  rbac_file            = "${path.module}/../api/${var.rbac_file}"
+  body = templatefile("${path.module}/../api/${var.swagger_file_name}", {
+    api_name                          = local.api_gateway_name
+    application_activity_lambda_uri   = module.application_activity_lambda.data.invoke_arn
+    vpce_id                           = data.aws_vpc_endpoint.api.id
+    authorizer_uri                    = module.api_authorizer.invoke_arn
+    authorizer_role_arn               = module.api_authorizer.invocation_role_arn
+    step-function-action              = "arn:aws:apigateway:${var.aws_region}:states:action/StartExecution"
+    step-function-describe            = "arn:aws:apigateway:${var.aws_region}:states:action/DescribeExecution"
+    notification_orchestrator_sf      = module.notification_orchestrator_sf.state_machine_arn
+    notification_orchestrator_sf_exec = replace(module.notification_orchestrator_sf.state_machine_arn, "stateMachine", "execution")
+    step-function-creds               = aws_iam_role.api-gtw.arn
+    region                            = var.aws_region
+  })
+  tags = local.tags
+  depends_on = [
+    module.api_authorizer,
+    module.notification_orchestrator_sf,
+  ]
+}
 
-	// Test case: Hercules API returns a successful response
-	httpmock.RegisterResponder("POST", "http://mock-hercules-api-host/v1/bank/member-servicing/messaging/notification/delivery-orders",
-		httpmock.NewStringResponder(http.StatusCreated, `{"id": "MockId"}`))
+# Lookup VPC by VPC id
+data "aws_vpc_endpoint" "api" {
+  vpc_id       = var.vpc_id
+  service_name = "com.amazonaws.us-east-1.execute-api"
+}
 
-	herculesResponse, err := SendNotification(herculesRequestBody)
-	assert.NoError(t, err)
-	assert.Equal(t, Response{ID: "MockId"}, herculesResponse)
 
-	// Test case: Hercules API returns an error response
-	httpmock.RegisterResponder("POST", "http://mock-hercules-api-host/v1/bank/member-servicing/messaging/notification/delivery-orders",
-		httpmock.NewStringResponder(http.StatusInternalServerError, `Internal Server Error`))
+data "aws_iam_policy_document" "subject-api-gateway-policy-document" {
+  statement {
+    actions   = ["execute-api:Invoke"]
+    resources = ["*"]
 
-	_, err = SendNotification(herculesRequestBody)
-	assert.Error(t, err)
+    principals {
+      identifiers = ["*"]
+      type        = "AWS"
+    }
 
-	// Test case: GetIDClaim returns an error
-	stubs.Stub(&GetIDClaim, func() (string, error) {
-		return "", errors.New("failed to get ID claim")
-	})
-	defer stubs.Reset()
+    condition {
+      test     = "StringLike"
+      variable = "aws:sourceVpce"
+      values   = [data.aws_vpc_endpoint.api.id]
+    }
+  }
+}
+__________________________________________
+-------dynamo_db.tf-----
+################################################################################
+#                       ***** ##### DYNAMO DB ##### *****
+################################################################################
+#Provision DynamoDB Table
+module "loan_appl_event_dynamodb" {
+  source  = "repo.usaa.com/usaa-terraform__usaa/terraform-aws-dynamodb/aws"
+  version = "9.1.0"
 
-	_, err = SendNotification(herculesRequestBody)
-	assert.Error(t, err)
+  dynamodb_table_name    = local.dynamodb_table_name
+  use_appid_table_prefix = false
+  hash_key               = "BK_CL_LOAN_APPL_EVENT_PRTN_KEY_ID"
+  hash_key_type          = "S"
+  range_key              = "BK_CL_LOAN_APPL_EVENT_SORT_KEY_ID"
+  range_key_type         = "S"
+
+  billing_mode      = "PAY_PER_REQUEST"
+  enable_autoscaler = false
+  kms_key_arn       = module.kms_key_data.key_arn
+
+  ttl_enable    = true
+  ttl_attribute = "TIME_TO_LIVE_EPOCH_TS"
+
+  // S = String, N = Number, B = Binary
+  attributes = [
+    {
+      name = "BK_CL_LOAN_APPL_EVENT_PRTN_KEY_ID"
+      type = "S"
+    },
+    {
+      name = "BK_CL_LOAN_APPL_EVENT_SORT_KEY_ID"
+      type = "S"
+    },
+    {
+      name = "NTFY_PEND_IND"
+      type = "S"
+    },
+    {
+      name = "GSI_PEND_NTFY_EVENT_SORT_KEY_ID"
+      type = "S"
+    }
+  ]
+
+  global_secondary_index_map = [
+    {
+      name            = "GSI_PEND_NTFY_EVENT"
+      hash_key        = "NTFY_PEND_IND"
+      range_key       = "GSI_PEND_NTFY_EVENT_SORT_KEY_ID"
+      projection_type = "ALL"
+    },
+  ]
+
+  ci_job_id                   = var.ci_job_id
+  datasensitivityclasscd      = "Internal"
+  deletion_protection_enabled = contains(["dev", "test", "prod"], local.env)
+  tags                        = local.tags
+
+}
+_________________________________________
+----lambda_application_activity.tf----
+# Provision a Lambda function
+locals {
+  application_activity_artifactory_zip = "application_activity.zip"
+}
+
+module "application_activity_lambda" {
+  source        = "repo.usaa.com/usaa-terraform__usaa/terraform-aws-lambda-function/aws"
+  version       = "12.4.0"
+  lambda_name   = local.application_activity_lambda_name
+  runtime       = var.go_runtime
+  architectures = ["arm64"]
+  handler       = var.go_handler
+  memory_size   = "128"
+
+  artifactory_repo = local.artifactory_repo
+  artifactory_path = "${local.artifactory_path}/${local.application_activity_artifactory_zip}"
+
+  cmk_key_arn         = module.kms_key_lambda.key_arn
+  region              = var.aws_region
+  iam_policy_document = data.aws_iam_policy_document.ApplicationActivityLambdaPolicy.json
+
+  vpc_config = {
+    subnet_ids         = length(data.aws_subnets.private.ids) == 0 ? data.aws_subnets.primary.ids : data.aws_subnets.private.ids
+    security_group_ids = [data.aws_security_group.usaa_equinix_sg.id]
+  }
+
+  lambda_environment_variables = [{
+    variables = {
+      AWS_ENV             = local.aws_env
+      LOG_LEVEL           = lower(var.log_level)
+      DYNAMODB_TABLE_NAME = local.dynamodb_table_name
+    }
+  }]
+  tags = local.tags
+}
+
+# Create Lambda Permissions to allow API to call lambda function
+resource "aws_lambda_permission" "allow_application_activity_lambda_execution" {
+  statement_id  = "AllowExecutionFromAPIGateway"
+  action        = "lambda:InvokeFunction"
+  function_name = module.application_activity_lambda.data.arn
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${module.api_gateway.execution_arn}/*/*/*"
+}
+
+# Generic LambdaPolicy Document
+data "aws_iam_policy_document" "ApplicationActivityLambdaPolicy" {
+  statement {
+    sid = "1"
+    actions = [
+      "logs:CreateLogGroup",
+      "logs:CreateLogStream",
+      "logs:PutLogEvents"
+    ]
+    resources = [
+      "arn:aws:logs:*:*:*"
+    ]
+  }
+
+  statement {
+    sid = "DynamoAccess"
+    actions = [
+      "dynamodb:PutItem",
+      "dynamodb:UpdateItem",
+    ]
+    resources = [module.loan_appl_event_dynamodb.outputs[0].arn]
+  }
+
 }
 ___________________________________________________
-------hercules_api.go----------
-package hercules
+-------lambda_fetch_events.tf----
+# Provision a Lambda function
+locals {
+  fetch_events_artifactory_zip = "fetch_events.zip"
+}
+
+module "fetch_events_lambda" {
+  source        = "repo.usaa.com/usaa-terraform__usaa/terraform-aws-lambda-function/aws"
+  version       = "12.4.0"
+  lambda_name   = local.fetch_events_lambda_name
+  runtime       = var.go_runtime
+  architectures = ["arm64"]
+  handler       = var.go_handler
+  memory_size   = "128"
+
+  artifactory_repo = local.artifactory_repo
+  artifactory_path = "${local.artifactory_path}/${local.fetch_events_artifactory_zip}"
+
+  cmk_key_arn         = module.kms_key_lambda.key_arn
+  region              = var.aws_region
+  iam_policy_document = data.aws_iam_policy_document.FetchEventsLambdaPolicy.json
+
+  vpc_config = {
+    subnet_ids         = length(data.aws_subnets.private.ids) == 0 ? data.aws_subnets.primary.ids : data.aws_subnets.private.ids
+    security_group_ids = [data.aws_security_group.usaa_equinix_sg.id]
+  }
+
+  lambda_environment_variables = [{
+    variables = {
+      AWS_ENV             = local.aws_env
+      LOG_LEVEL           = lower(var.log_level)
+      DYNAMODB_TABLE_NAME = local.dynamodb_table_name
+    }
+  }]
+  tags = local.tags
+}
+
+# Generic LambdaPolicy Document
+data "aws_iam_policy_document" "FetchEventsLambdaPolicy" {
+  statement {
+    sid = "1"
+    actions = [
+      "logs:CreateLogGroup",
+      "logs:CreateLogStream",
+      "logs:PutLogEvents"
+    ]
+    resources = [
+      "arn:aws:logs:*:*:*"
+    ]
+  }
+
+  statement {
+    sid = "DynamoAccess"
+    actions = [
+      "dynamodb:Query"
+    ]
+    resources = ["${module.loan_appl_event_dynamodb.outputs[0].arn}/index/*"]
+  }
+
+}
+______________________________________________
+-------lambda_send_notifications.tf-----
+
+# Provision a Lambda function
+locals {
+  send_notification_artifactory_zip = "send_notification.zip"
+}
+
+module "send_notification_lambda" {
+  source        = "repo.usaa.com/usaa-terraform__usaa/terraform-aws-lambda-function/aws"
+  version       = "12.4.0"
+  lambda_name   = local.send_notification_lambda_name
+  runtime       = var.go_runtime
+  architectures = ["arm64"]
+  handler       = var.go_handler
+  memory_size   = "128"
+
+  artifactory_repo = local.artifactory_repo
+  artifactory_path = "${local.artifactory_path}/${local.send_notification_artifactory_zip}"
+
+  cmk_key_arn         = module.kms_key_lambda.key_arn
+  region              = var.aws_region
+  iam_policy_document = data.aws_iam_policy_document.SendNotificationLambdaPolicy.json
+
+  vpc_config = {
+    subnet_ids         = length(data.aws_subnets.private.ids) == 0 ? data.aws_subnets.primary.ids : data.aws_subnets.private.ids
+    security_group_ids = [data.aws_security_group.usaa_equinix_sg.id]
+  }
+
+  lambda_environment_variables = [{
+    variables = {
+      PIPELINE_ENV                = local.env
+      AWS_ENV                     = local.aws_env
+      LOG_LEVEL                   = lower(var.log_level)
+      SERVICE_ACCOUNT_SECRET_NAME = local.resource_secret_name
+      SERVICE_ACCOUNT_NAME        = var.service_account_name
+      BANK_API_HOST               = var.bank_api_host
+      DATA_API_HOST               = var.data_api_host
+      INTERNAL_API_HOST           = var.internal_api_host
+      SMARTLINK_HOST              = var.smart_link_host
+      ENTERPRISE_API_HOST         = var.enterprise_api_host
+      API_KEY                     = var.api_key
+
+    }
+  }]
+  tags = local.tags
+}
+
+
+# Generic LambdaPolicy Document
+data "aws_iam_policy_document" "SendNotificationLambdaPolicy" {
+  statement {
+    sid = "1"
+    actions = [
+      "logs:CreateLogGroup",
+      "logs:CreateLogStream",
+      "logs:PutLogEvents"
+    ]
+    resources = [
+      "arn:aws:logs:*:*:*"
+    ]
+  }
+
+  statement {
+    sid = "SecretKMS"
+    actions = [
+      "kms:Decrypt",
+    ]
+    resources = [
+      local.secret_manager_key_arn
+    ]
+  }
+
+  statement {
+    sid = "GetSecretManagerSecret"
+    actions = [
+      "secretsmanager:GetSecretValue",
+      "secretsmanager:DescribeSecret"
+    ]
+    resources = [
+      local.secret_manager_arn
+    ]
+  }
+
+}
+_______________________________________
+-----lambda_update_notification_status.tf-----
+# Provision a Lambda function
+locals {
+  update_notification_status_artifactory_zip = "update_notification_status.zip"
+}
+
+module "update_notification_status_lambda" {
+  source        = "repo.usaa.com/usaa-terraform__usaa/terraform-aws-lambda-function/aws"
+  version       = "12.3.0"
+  lambda_name   = local.update_notification_status_lambda_name
+  runtime       = var.go_runtime
+  architectures = ["arm64"]
+  handler       = var.go_handler
+  memory_size   = "128"
+
+  artifactory_repo = local.artifactory_repo
+  artifactory_path = "${local.artifactory_path}/${local.update_notification_status_artifactory_zip}"
+
+  cmk_key_arn         = module.kms_key_lambda.key_arn
+  region              = var.aws_region
+  iam_policy_document = data.aws_iam_policy_document.UpdateNotificationStatusLambdaPolicy.json
+
+  vpc_config = {
+    subnet_ids         = length(data.aws_subnets.private.ids) == 0 ? data.aws_subnets.primary.ids : data.aws_subnets.private.ids
+    security_group_ids = [data.aws_security_group.usaa_equinix_sg.id]
+  }
+
+  lambda_environment_variables = [{
+    variables = {
+      AWS_ENV             = local.aws_env
+      LOG_LEVEL           = lower(var.log_level)
+      DYNAMODB_TABLE_NAME = local.dynamodb_table_name
+    }
+  }]
+  tags = local.tags
+}
+
+# Generic LambdaPolicy Document
+data "aws_iam_policy_document" "UpdateNotificationStatusLambdaPolicy" {
+  statement {
+    sid = "1"
+    actions = [
+      "logs:CreateLogGroup",
+      "logs:CreateLogStream",
+      "logs:PutLogEvents"
+    ]
+    resources = [
+      "arn:aws:logs:*:*:*"
+    ]
+  }
+
+  statement {
+    sid = "DynamoAccess"
+    actions = [
+      "dynamodb:UpdateItem",
+    ]
+    resources = [module.loan_appl_event_dynamodb.outputs[0].arn]
+  }
+}
+____________________________________________________________
+------main.tf----
+# https://www.terraform.io/docs/providers/aws/index.html
+provider "aws" {
+  region = var.aws_region
+}
+
+locals {
+  # Gitlab Environment Context
+  env            = var.pipeline_env
+  aws_env        = data.usaatags_resource_tags.tags.env
+  account_id     = data.aws_caller_identity.current.account_id
+  application_id = data.usaatags_resource_tags.tags.application_id
+
+  resource_postfix_by_env = {
+    "local" : var.ci_commit_ref_name
+    "review" : var.ci_commit_ref_name
+    "dev" : ""
+    "test" : ""
+    "prod" : ""
+  }
+
+  resource_prefix = format("%s-%s", var.ci_project_id, var.resource_default_name)
+
+  # Set the resource postfix string with "-", when resource_postfix_by_env is not empty
+  resource_postfix = local.resource_postfix_by_env[local.env] != "" ? "-${local.resource_postfix_by_env[local.env]}" : ""
+
+  resource_unique_name = format("%s%s", local.resource_prefix, local.resource_postfix)
+
+  # Authorizer Name. TF module suffix with 'authz'
+  authorizer_name = format("%s%s", local.resource_prefix, local.resource_postfix)
+
+  # API Gateway name
+  api_gateway_name = format("%s-%s%s", local.resource_prefix, "api-gateway", local.resource_postfix)
+
+  # KMS key names
+  kms-lambda-name = format("%s-%s%s", local.resource_prefix, "kms-lambda", local.resource_postfix)
+  kms-data-name   = format("%s-%s%s", local.resource_prefix, "kms-data", local.resource_postfix)
+  kms-sf-name     = format("%s-%s%s", local.resource_prefix, "kms-sf", local.resource_postfix)
+
+  # Secrets
+  resource_secret_name   = "usaa-esg-mgd-secret-${var.service_account_name}"
+  secret_manager_arn     = data.aws_secretsmanager_secret.managed_secret.arn
+  secret_manager_key_arn = data.aws_kms_key.managed_key.arn
+
+  # DynamoDB TABLE name
+  dynamodb_table_name = format("%s-%s%s", local.resource_prefix, var.dynamodb_name, local.resource_postfix)
+
+  # Step Function Name
+  notification_sf_name = format("%s-%s%s", local.resource_prefix, "notification", local.resource_postfix)
+
+  # StepFunction policy
+  api_iam_role_name   = format("%s-%s%s", local.resource_prefix, "IAMRole", local.resource_postfix)
+  api_iam_policy_name = format("%s-%s%s", local.resource_prefix, "IAMPolicy", local.resource_postfix)
+  sf_iam_policy_name  = format("%s-%s%s", local.resource_prefix, "sf-custom-policy", local.resource_postfix)
+
+  artifactory_repo = data.usaatags_resource_tags.tags.env == "prod" ? var.artifactory_repo_tag : var.artifactory_repo_snapshots
+  artifactory_path = data.usaatags_resource_tags.tags.env == "prod" ? var.artifactory_tagged_path : var.artifactory_snapshot_path
+
+  # Lambda names
+  fetch_events_lambda_name               = format("%s-%s%s", local.resource_prefix, "fetch-events", local.resource_postfix)
+  application_activity_lambda_name       = format("%s-%s%s", local.resource_prefix, "application-activity", local.resource_postfix)
+  send_notification_lambda_name          = format("%s-%s%s", local.resource_prefix, "send-notification", local.resource_postfix)
+  update_notification_status_lambda_name = format("%s-%s%s", local.resource_prefix, "update-status", local.resource_postfix)
+
+  tags = data.usaatags_resource_tags.tags.tags
+}
+
+# Retrieve USAA project variables
+data "usaatags_resource_tags" "tags" {
+  module = var.proj_name
+}
+
+# Retrieve the equinix sg ID in the VPC
+data "aws_security_group" "usaa_equinix_sg" {
+  vpc_id = var.vpc_id
+  name   = "usaa_equinix_sg"
+}
+
+# Retrieve the primary public subnets
+data "aws_subnets" "primary" {
+  filter {
+    name   = "vpc-id"
+    values = [var.vpc_id]
+  }
+  tags = {
+    terraform_module = ".network.subnet"
+  }
+}
+
+# Retrieve the private subnets if they exist
+data "aws_subnets" "private" {
+  filter {
+    name   = "vpc-id"
+    values = [var.vpc_id]
+  }
+  tags = {
+    terraform_module = ".private_nat_proxy"
+  }
+}
+data "aws_caller_identity" "current" {}
+
+data "aws_region" "current" {}
+
+data "aws_secretsmanager_secret" "managed_secret" {
+  name = "usaa-esg-mgd-secret-${var.service_account_name}"
+}
+
+data "aws_kms_key" "managed_key" {
+  key_id = "alias/usaa-esg-mgd-secret-key-${var.service_account_name}"
+}
+_______________________________
+------outputs.tf----
+/* WARNING: Please make sure outputs ONLY contain letters, digits and '_' */
+output "domain" {
+  value = format("%s-%s.execute-api.%s.amazonaws.com", module.api_gateway.rest_api_id, data.aws_vpc_endpoint.api.id, var.aws_region)
+}
+
+output "fetch_events_lambda_name" {
+  value = local.fetch_events_lambda_name
+}
+
+output "application_activity_lambda_name" {
+  value = local.application_activity_lambda_name
+}
+
+output "send_notification_lambda_name" {
+  value = local.send_notification_lambda_name
+}
+
+output "api_authorizer_name" {
+  value = module.api_authorizer.lambda_name
+}
+
+output "dynamodb_table_name" {
+  value = module.loan_appl_event_dynamodb.outputs[0].name
+}
+
+output "aws_region" {
+  value = var.aws_region
+}
+_________________________________________
+----sf_notifications_orchestrator.tf------
+module "notification_orchestrator_sf" {
+  # Reference source code releases -> https://prodgitlab.usaa.com/grp-ops-cloudauto/terraform-aws-step-functions/-/tags
+  source              = "repo.usaa.com/usaa-terraform__usaa/terraform-aws-step-functions/aws"
+  version             = "3.0.1"
+  name                = local.notification_sf_name
+  sfn_type            = "STANDARD"
+  sfn_log_level       = local.env == "prod" ? "OFF" : "ALL"
+  enable_xray_tracing = local.env == "prod" ? false : true
+  lambda_arns = [
+    module.fetch_events_lambda.data.arn,
+    module.send_notification_lambda.data.arn,
+    module.update_notification_status_lambda.data.arn
+  ]
+  cmk_key_arn = module.kms_key_sfn.key_arn
+
+  # Amazon States Language (ASL) definition for the Step Function - https://states-language.net/
+  definition = templatefile("./step_function/sf_notification_orchestrator.asl.json", {
+    DynamoDbQueryPageSize          = var.sf_dynamo_db_query_page_size
+    MaxIterationLimit              = var.sf_max_iteration_limit
+    ConcurrencyLimitForMap         = var.sf_max_concurrency
+    FetchEventsLambda              = module.fetch_events_lambda.data.arn
+    SendNotificationLambda         = module.send_notification_lambda.data.arn
+    UpdateNotificationStatusLambda = module.update_notification_status_lambda.data.arn
+  })
+}
+
+# Provision api gateway to call Step Function. Create IAM Role and Policy and attach it
+resource "aws_iam_role" "api-gtw" {
+  name        = local.api_iam_role_name
+  path        = format("/delegated/%s/", local.application_id)
+  description = "Allow gateway to call Step Function"
+  assume_role_policy = jsonencode({
+    "Version" : "2012-10-17",
+    "Statement" : [
+      {
+        "Sid" : "",
+        "Effect" : "Allow",
+        "Principal" : {
+          "Service" : ["apigateway.amazonaws.com", "states.amazonaws.com"]
+        },
+        "Action" : "sts:AssumeRole"
+      }
+    ]
+  })
+  permissions_boundary = format("arn:aws:iam::%s:policy/security/DeveloperBoundaryPolicy", local.account_id)
+  tags                 = local.tags
+}
+
+resource "aws_iam_policy" "api-gtw" {
+  name        = local.api_iam_policy_name
+  path        = format("/delegated/%s/", local.application_id)
+  description = "Allow api to call Step function"
+  policy = jsonencode({
+    "Version" : "2012-10-17",
+    "Statement" : [
+      {
+        "Sid" : "PassRole",
+        "Effect" : "Allow",
+        "Action" : [
+          "iam:PassRole"
+        ],
+        "Resource" : "*"
+      },
+      {
+        "Effect" : "Allow",
+        "Action" : ["states:StartExecution", "states:CreateStateMachine"],
+        "Resource" : [
+          module.notification_orchestrator_sf.state_machine_arn,
+        ]
+      }
+    ]
+  })
+
+  tags = local.tags
+}
+
+# Attach IAM Policy to Role
+resource "aws_iam_role_policy_attachment" "api_gtw_role_policy_attach" {
+  role       = aws_iam_role.api-gtw.name
+  policy_arn = aws_iam_policy.api-gtw.arn
+}
+
+#   Provision api gateway to call Step Function Ends
+
+# Update StepFunction Policy to support Distributed invocation
+data "aws_iam_policy_document" "custom_sfn_policy_document" {
+  statement {
+    sid    = "EnableDistributedMapInvocation"
+    effect = "Allow"
+    actions = [
+      "states:StartExecution"
+    ]
+    resources = [module.notification_orchestrator_sf.state_machine_arn]
+  }
+}
+
+resource "aws_iam_policy" "custom_sfn_policy" {
+  name   = local.sf_iam_policy_name
+  path   = "/delegated/${local.application_id}/"
+  policy = join("", data.aws_iam_policy_document.custom_sfn_policy_document.*.json)
+  tags   = local.tags
+}
+
+data "aws_iam_role" "notification_orchestrator_sf_role" {
+  #e.g Get role from "arn:aws:iam::525106793777:role/delegated/A5YVT000-09VF-1IAG-1IAG-T000009VFS1I/109851-clnotif-notification"
+  name = split("/", module.notification_orchestrator_sf.step_function_role_arn)[3]
+}
+
+resource "aws_iam_role_policy_attachment" "usaa_user_attached_sfn" {
+  role       = data.aws_iam_role.notification_orchestrator_sf_role.name
+  policy_arn = aws_iam_policy.custom_sfn_policy.arn
+}
+_____________________________________________________
+----versions.tf----
+terraform {
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = "5.61.0"
+    }
+    external = {
+      source  = "hashicorp/external"
+      version = "2.3.1"
+    }
+    null = {
+      source  = "hashicorp/null"
+      version = "3.2.1"
+    }
+    local = {
+      source  = "hashicorp/local"
+      version = "2.4.0"
+    }
+    random = {
+      source  = "hashicorp/random"
+      version = "3.4.3"
+    }
+    time = {
+      source  = "hashicorp/time"
+      version = "0.9.0"
+    }
+    usaaartifactory = {
+      source  = "usaa/usaaartifactory"
+      version = "1.1.4"
+    }
+    usaatags = {
+      source  = "usaa/usaatags"
+      version = "1.0.0"
+    }
+  }
+}
+___________________________________
+----lambda-server.sh-----
+#!/bin/bash
+
+# Prerequisites:
+#   - AWS CLI / AWS STS is installed
+#     - go/awsstscli
+#   - GoLang is installed
+#     - go/gosetup
+
+export AWS_REGION=us-east-1
+export AWS_ENV=local
+export BANK_API_HOST=https://rintapi-bank.usaa.com
+export INTERNAL_API_HOST=https://rintapi.usaa.com
+export ENTERPRISE_API_HOST=https://rintapi-ent.usaa.com
+export LOG_LEVEL=debug
+export DYNAMODB_TABLE_NAME=109851-clnotif-BK_CL_LOAN_APPL_EVENT-dynamo
+
+
+if aws sts get-caller-identity &> /dev/null; then
+  echo "AWS CLI is already logged in."
+else
+  echo "AWS CLI is not logged in. Logging in with AWS_BANK_RETAILBANKING0002_Dev-DevAdmin now..."
+  aws_login --arn arn:aws:iam::525106793777:role/security/AWS_BANK_RETAILBANKING0002_Dev-DevAdmin
+fi
+
+go run src/cmd/local/lambda_server.go
+__________________________________________
+------local-build.sh-----
+#!/bin/bash
+# This script is used to build, list, and upload AWS Lambda functions.
+# It includes functions to set up the AWS CLI, configure colors for output,
+# initialize variables, parse command-line flags, run goreleaser,
+# and upload a Lambda function to AWS.
+
+# Functions:
+# - set_aws_cli: Configures the AWS CLI based on the TEST_MODE environment variable.
+# - set_colors: Sets up color variables for output messages.
+# - initialize_variables: Initializes essential variables for the build process.
+# - parse_flags: Parses command-line flags and arguments.
+# - run_goreleaser: Runs goreleaser to build the project.
+# - upload_lambda: Uploads a new version of a Lambda function to AWS.
+# - list_zip_files: Lists all zip files in the dist directory.
+# - list_lambdas: Lists all AWS Lambda functions filtered by a substring.
+# - show_menu: Displays a menu to select an item from a list.
+
+# Usage:
+# ./local_build.sh [-f function_name] [-s] [-k] [-p package_name] [-y] [-h]
+#   -f function_name  Specify the function name
+#   -s                Enable silent mode
+#   -k                Skip goreleaser
+#   -p package_name   Specify the package name
+#   -y                Auto-approve the deploy
+#   -h                Display usage information
+
+# Example:
+# ./local_build.sh -f my_lambda_function -s -k -p my_package -y
+
+# Main function:
+# - main: Orchestrates the execution of the script by calling the defined functions in sequence.
+
+set_aws_cli() {
+  AWS_CLI="aws"
+  $AWS_CLI sts get-caller-identity > /dev/null 2>&1
+  if aws sts get-caller-identity &> /dev/null; then
+    echo "AWS CLI is already logged in."
+  else
+    echo "AWS CLI is not logged in. Logging in with AWS_BANK_RETAILBANKING0002_Dev-DevAdmin now..."
+    aws_login --arn arn:aws:iam::525106793777:role/security/AWS_BANK_RETAILBANKING0002_Dev-DevAdmin
+  fi
+
+}
+
+set_colors() {
+  RED='\033[0;31m'
+  GREEN='\033[0;32m'
+  YELLOW='\033[0;33m'
+  NC='\033[0m' # No Color
+}
+
+initialize_variables() {
+  CI_PROJECT_DIR=$PWD
+  BUILD_HOME=$CI_PROJECT_DIR/build
+  DIST_HOME=$CI_PROJECT_DIR/dist
+  PACKAGE_NAME=$(basename $CI_PROJECT_DIR)
+}
+parse_flags() {
+  while getopts f:skp:hy flag; do
+    case "${flag}" in
+      f) function_name_arg=${OPTARG};;
+      s) silent_mode="true";;
+      k) skip_goreleaser="true";;
+      p) PACKAGE_NAME=${OPTARG};;
+      y) auto_approve="true";;
+      h) echo "Usage: $0 [-f function_name] [-s] [-k] [-p package_name] [-y] [-h]"
+         echo "  -f function_name  Specify the function name"
+         echo "  -s                Enable silent mode"
+         echo "  -k                Skip goreleaser"
+         echo "  -p package_name   Specify the package name"
+         echo "  -y                Auto-approve the deploy"
+         exit 0;;
+      *) echo "Invalid option: -${OPTARG}" >&2; exit 1;;
+    esac
+  done
+}
+
+run_goreleaser() {
+  if [ -z "$skip_goreleaser" ]; then
+    if [ "$silent_mode" == "true" ]; then
+      go tool goreleaser release --snapshot --skip=publish --clean > /dev/null 2>&1
+    else
+      go tool goreleaser release --snapshot --skip=publish --clean
+    fi
+    rc=$?
+    if [ $rc -ne 0 ]; then
+      printf "${RED}❌ goreleaser Failed.\n${NC}"
+      exit $rc
+    fi
+    printf "${GREEN}✅ Goreleaser Package was generated.\n${NC}"
+  fi
+}
+
+list_zip_files() {
+  if [ -d "$DIST_HOME" ]; then
+    zip_files=$(ls "$DIST_HOME"/*.zip 2> /dev/null)
+    if [ -z "$zip_files" ]; then
+      printf "${RED}❌ No zip files found in the dist directory.\n${NC}"
+    else
+      zip_files_list=()
+      for zip_file in $zip_files; do
+        zip_files_list+=("$(basename "$zip_file")")
+      done
+    fi
+  else
+    printf "${RED}❌ dist directory does not exist.\n${NC}"
+  fi
+}
+show_menu() {
+  local items=("$@")
+  if [ ${#items[@]} -eq 0 ]; then
+    printf "${RED}❌ No items available to select.\n${NC}"
+    exit 1
+  fi
+
+  local selected=0
+  while true; do
+    clear
+    printf "${YELLOW}🔍 Select an item:\n${NC}\n"
+    for i in "${!items[@]}"; do
+      if [ $i -eq $selected ]; then
+        printf "${GREEN}> ${items[$i]}\n${NC}"
+      else
+        printf "  ${items[$i]}\n"
+      fi
+    done
+
+    read -rsn1 input
+    if [[ $input == $'\x1b' ]]; then
+        read -rsn2 -t 1 input
+        if [[ $input == '[A' ]]; then
+          ((selected--))
+          if [ $selected -lt 0 ]; then
+            selected=$((${#items[@]} - 1))
+          fi
+        elif [[ $input == '[B' ]]; then
+          ((selected++))
+          if [ $selected -ge ${#items[@]} ]; then
+            selected=0
+          fi
+        fi
+    elif [[ $input == "" ]]; then # Enter key
+      selected_item=${items[$selected]}
+      printf "${GREEN}✅ Selected item: ${selected_item}\n${NC}"
+      break
+    fi
+  done
+}
+
+list_lambdas() {
+  if [ -z "$substring" ]; then
+    read -p "Enter the substring to filter Lambdas by name or ENTER to filter based on git branch: " substring
+    substring=$(echo "$substring" | xargs)
+  fi
+
+  # check for our branch pipeline only
+  current_branch=$(git rev-parse --abbrev-ref HEAD)
+  printf "\n${YELLOW}🔍 Listing all Lambdas on your branch: ${current_branch}\n${NC}\n"
+
+  # Fetch all Lambda functions
+  function_names=$($AWS_CLI lambda list-functions --query "Functions[].FunctionName" --output text)
+  if [ -z "$function_names" ]; then
+    printf "${RED}❌ No Lambda functions found.\n${NC}"
+    exit 1
+  fi
+
+
+  lambda_list=()
+  # Iterate over function_names and filter by current branch or eagle ID
+  for function_name in $function_names; do
+    lower_function_name=$(echo "$function_name" | tr '[:upper:]' '[:lower:]')
+    lower_substring=$(echo "$substring" | tr '[:upper:]' '[:lower:]')
+    lower_userid=$(echo "$USERID" | tr '[:upper:]' '[:lower:]')
+     if [ "$current_branch" == "dev" ]; then
+      if [[ "$function_name" == 109851-clnotif* ]]; then
+          lambda_list+=("$function_name")
+      fi
+     elif [[ "$function_name" == *"$substring"*"$current_branch"* || ( -n "$USERID" && "$lower_function_name" == *"$lower_substring"*"$lower_userid"* ) ]]; then
+        lambda_list+=("$function_name")
+    fi
+  done
+}
+
+upload_lambda() {
+  printf "\n${GREEN}🚀 Attempting to upload your new Lambda to AWS...\n${NC}"
+  if [ "$PACKAGE_NAME" != "" ] && [ "$PACKAGE_NAME" == "$(basename $CI_PROJECT_DIR)" ]; then
+    list_zip_files
+    show_menu "${zip_files_list[@]}"
+    PACKAGE_NAME=${selected_item}
+  fi
+  if [ -z ${function_name_arg+x} ]; then
+    list_lambdas
+    show_menu "${lambda_list[@]}"
+    function_name_arg=${selected_item}
+  fi
+
+  printf "${GREEN}🔄 Overriding AWS Lambda with Name: ${function_name_arg} and Package: ${PACKAGE_NAME}\n${NC}"
+
+  if [ -z "$auto_approve" ]; then
+    printf "${YELLOW}⚠️ You are about to update the Lambda function ${function_name_arg} with the package ${PACKAGE_NAME}\n${NC}"
+    read -p "Do you want to proceed? (y/n): " confirm
+    if [ "$confirm" != "y" ]; then
+      printf "${RED}❌ Update aborted by the user.\n${NC}"
+      exit 1
+    fi
+  fi
+
+
+  $AWS_CLI lambda update-function-code --function-name $function_name_arg --zip-file fileb://./dist/$PACKAGE_NAME > /dev/null 2>&1
+  if [ $? -eq 0 ]; then
+    printf "${GREEN}✅ Lambda function ${function_name_arg} updated successfully.\n${NC}"
+  else
+    printf "${RED}❌ Failed to update Lambda function ${function_name_arg}.\n${NC}"
+    if [ "$PACKAGE_NAME" != "" ]; then
+      printf "${YELLOW}⚠️ Please double-check the /dist directory and ensure the package ${PACKAGE_NAME}.zip exists and that the Lambda function ${function_name_arg} exists or you have sufficient permissions.\n${NC}"
+    fi
+    exit 1
+  fi
+}
+
+main() {
+  set_aws_cli
+  set_colors
+  initialize_variables
+  parse_flags "$@"
+  run_goreleaser
+  upload_lambda
+}
+
+main "$@"
+__________________________________________
+------cmd----
+----main.go----
+package main
 
 import (
-	"encoding/json"
-	"errors"
-	"net/http"
-
-	"prodgitlab.usaa.com/grp-bk-cl-member-notifications/bk-cl-member-notifications-api/src/internal/constant"
-	restyClient "prodgitlab.usaa.com/grp-bk-cl-member-notifications/bk-cl-member-notifications-api/src/internal/service/resty"
-	"prodgitlab.usaa.com/grp-bk-cl-member-notifications/bk-cl-member-notifications-api/src/internal/service/service_account"
-	"prodgitlab.usaa.com/grp-bk-cl-member-notifications/bk-cl-member-notifications-api/src/internal/util/environment_util"
+	"github.com/aws/aws-lambda-go/lambda"
+	"prodgitlab.usaa.com/grp-bk-cl-member-notifications/bk-cl-member-notifications-api/src/internal/handler/update_notification_status"
 )
 
-var (
-	GetIDClaim     = service_account.GetIDClaim
-	GetAPIKey      = environment_util.GetAPIKey
-	GetBankAPIHost = environment_util.GetBankAPIHost
-)
-
-func SendNotification(herculesRequestBody Request) (Response, error) {
-
-	idClaim, err := GetIDClaim()
-	if err != nil {
-		return Response{}, err
-	}
-
-	resp, err := restyClient.Client.R().
-		SetHeader(constant.HeaderAccept, constant.ContentTypeJSON).
-		SetHeader(constant.HeaderIDClaim, idClaim).
-		SetHeader(constant.HeaderAPIKey, GetAPIKey()).
-		SetBody(herculesRequestBody).
-		Post(GetBankAPIHost() + "/v1/bank/member-servicing/messaging/notification/delivery-orders")
-	if err != nil {
-		return Response{}, err
-	}
-
-	if resp.StatusCode() != http.StatusCreated {
-		return Response{}, errors.New("Hercules API failed with status code: " + resp.Status())
-	}
-
-	var result Response
-	err = json.Unmarshal(resp.Body(), &result)
-	if err != nil {
-		return Response{}, err
-	}
-	return result, nil
-}
-
-_________________________________________________________
-------model.go-------
-package hercules
-
-type Request struct {
-	ClientSystemType      string                `json:"clientSystemType" validate:"required"`
-	ComposerParty         PartyObj              `json:"composerParty"    validate:"required"`
-	SubjectParty          PartyObj              `json:"subjectParty"     validate:"required"`
-	DeliveryRequests      []DeliveryRequestObj  `json:"deliveryRequests" validate:"required"`
-	GenerationInformation GenerationInformation `json:"generationInformation" validate:"required"`
-	TrackingInformation   TrackingInformation   `json:"trackingInformation" validate:"required"`
-}
-
-type DeliveryRequestObj struct {
-	RecipientParty PartyObj `json:"recipientParty"   validate:"required"`
-	RecipientType  string   `json:"recipientType"    validate:"required"`
-}
-
-type PartyObj struct {
-	ID   string `json:"id"   validate:"required"`
-	Type string `json:"type" validate:"required"`
-}
-
-type GenerationInformation struct {
-	AssemblyVariables []SimpleVariable   `json:"assemblyVariables" validate:"required"`
-	Communications    []CommunicationObj `json:"communications" validate:"required"`
-}
-
-type CommunicationObj struct {
-	GenerationType string          `json:"generationType"   validate:"required"`
-	Name           string          `json:"name" validate:"required"`
-	Variables      []VariableGroup `json:"variables"`
-}
-
-type SimpleVariable struct {
-	Name               string `json:"name"   validate:"required"`
-	TokenizationStatus string `json:"tokenizationStatus" validate:"required"`
-	TokenizationType   string `json:"tokenizationType" validate:"required"`
-	Value              string `json:"value" validate:"required"`
-}
-type VariableGroup struct {
-	Name      string           `json:"name"`
-	Variables []SimpleVariable `json:"variables" validate:"required"`
-}
-
-type TrackingInformation struct {
-	RequestID           string `json:"requestId"   validate:"required"`
-	SubsystemIdentifier string `json:"subsystemIdentifier" validate:"required"`
-}
-
-type Response struct {
-	ID string `json:"id"`
-}
-_______________________________________________________
---------model.go-------
-package pushdevice
-
-import "time"
-
-// PushResponse represents a device eligible for push notifications.
-type PushResponse struct {
-	DeviceID             string    `json:"deviceId"`
-	PartyID              string    `json:"partyId"`
-	PartyType            string    `json:"partyType"`
-	ApplicationNameCd    string    `json:"applicationNameCd"`
-	InternalDeviceID     string    `json:"internalDeviceId"`
-	ContactPointTypeCode string    `json:"contactPointTypeCode"`
-	RegistrationTS       time.Time `json:"registrationTS"`
-	LastTokenUpdateTS    time.Time `json:"lastTokenUpdateTS"`
-	VendorNameCd         string    `json:"vendorNameCd"`
-	ApplicationVersion   string    `json:"applicationVersion"`
-	DeviceOSVersion      string    `json:"deviceOSVersion"`
-	StatusCode           string    `json:"statusCode"`
-	PushAllowed          bool      `json:"pushAllowed"`
-	Nickname             string    `json:"nickname"`
-	PushServiceToken     string    `json:"pushServiceToken"`
-	DeviceNumber         int       `json:"deviceNumber"`
-}
-_____________________________________
-------push-api_test.go------
-package pushdevice
-
-import (
-	"net/http"
-	"testing"
-
-	"github.com/jarcoal/httpmock"
-	"github.com/prashantv/gostub"
-	"github.com/stretchr/testify/assert"
-
-	restyClient "prodgitlab.usaa.com/grp-bk-cl-member-notifications/bk-cl-member-notifications-api/src/internal/service/resty"
-)
-
-func TestGetPushDeviceList(t *testing.T) {
-	// Test case: successful response with push devices
-	t.Run("successful response with multiple devices", func(t *testing.T) {
-		// Setup stubs for dependencies
-		stubs := gostub.Stub(&GetIDClaim, func() (string, error) {
-			return "mock-id-claim", nil
-		})
-		defer stubs.Reset()
-
-		stubs.Stub(&GetAPIKey, func() string {
-			return "mockAPIKey"
-		})
-
-		stubs.Stub(&GetEnterpriseAPIHost, func() string {
-			return "https://enterprise-api.usaa.com"
-		})
-
-		// Setup HTTP mock
-		httpmock.ActivateNonDefault(restyClient.Client.GetClient())
-		defer httpmock.DeactivateAndReset()
-
-		testPartyGUID := "59811634-92da-47ab-835b-9d2985a5491d"
-		expectedURL := "https://enterprise-api.usaa.com/v1/enterprise/member-communication/push-device-management/individuals/" + testPartyGUID + "/devices"
-
-		httpmock.RegisterResponder("GET", expectedURL,
-			httpmock.NewStringResponder(http.StatusOK, `[
-				{
-					"deviceId": "55345484~|USAA~|5c7104042d0d8b34~|androidApp_test",
-					"partyId": "55345484",
-					"partyType": "USAA",
-					"applicationNameCd": "androidApp_test",
-					"internalDeviceId": "5c7104042d0d8b34",
-					"contactPointTypeCode": "M",
-					"registrationTS": "2025-09-11T18:24:24.370000Z",
-					"lastTokenUpdateTS": "2025-09-11T18:24:24.370000Z",
-					"vendorNameCd": "Google",
-					"applicationVersion": "10.83.1",
-					"deviceOSVersion": "36",
-					"statusCode": "Active",
-					"pushAllowed": true,
-					"nickName": "GOOGLE PIXEL 8 PRO",
-					"pushServiceToken": "c9gId_8VRmeFptyAa3Are3:APA91bHWVERXYwh0Aavvbp1-B589tp_uH3_SUnpqAiAqOyeoTHpeT2xSyeFlloLg6B9M0D_JpHVRCO3iHX_F46QVCV0LoVbP0Mw4Ow4X19eKPOCWWrm3ijs",
-					"deviceNumber": 1
-				}
-			]`))
-
-		// Execute test
-		result, err := GetPushDeviceList(testPartyGUID)
-
-		// Assertions
-		assert.NoError(t, err)
-		assert.NotNil(t, result)
-		assert.Len(t, result, 1)
-
-	})
-
-	// Test case: successful response with empty array
-	t.Run("successful response with no devices", func(t *testing.T) {
-		stubs := gostub.Stub(&GetIDClaim, func() (string, error) {
-			return "mock-id-claim", nil
-		})
-		defer stubs.Reset()
-
-		stubs.Stub(&GetAPIKey, func() string {
-			return "mockAPIKey"
-		})
-
-		stubs.Stub(&GetEnterpriseAPIHost, func() string {
-			return "https://enterprise-api.usaa.com"
-		})
-
-		httpmock.ActivateNonDefault(restyClient.Client.GetClient())
-		defer httpmock.DeactivateAndReset()
-
-		testPartyGUID := "empty-devices-guid"
-		expectedURL := "https://enterprise-api.usaa.com/v1/enterprise/member-communication/push-device-management/individuals/" + testPartyGUID + "/devices"
-
-		httpmock.RegisterResponder("GET", expectedURL,
-			httpmock.NewStringResponder(http.StatusOK, `[]`))
-
-		result, err := GetPushDeviceList(testPartyGUID)
-
-		assert.NoError(t, err)
-		assert.Len(t, result, 0)
-		assert.NotNil(t, result)
-	})
-
-	// Test case: GetIDClaim returns error
-	t.Run("GetIDClaim returns error", func(t *testing.T) {
-		stubs := gostub.Stub(&GetIDClaim, func() (string, error) {
-			return "", assert.AnError
-		})
-		defer stubs.Reset()
-
-		result, err := GetPushDeviceList("test-guid")
-
-		assert.Error(t, err)
-		assert.Equal(t, assert.AnError, err)
-		assert.Len(t, result, 0)
-	})
-
-	// Test case: HTTP request fails
-	t.Run("HTTP request fails", func(t *testing.T) {
-		stubs := gostub.Stub(&GetIDClaim, func() (string, error) {
-			return "mock-id-claim", nil
-		})
-		defer stubs.Reset()
-
-		stubs.Stub(&GetAPIKey, func() string {
-			return "mockAPIKey"
-		})
-
-		stubs.Stub(&GetEnterpriseAPIHost, func() string {
-			return "https://enterprise-api.usaa.com"
-		})
-
-		httpmock.ActivateNonDefault(restyClient.Client.GetClient())
-		defer httpmock.DeactivateAndReset()
-
-		testPartyGUID := "network-error-guid"
-		expectedURL := "https://enterprise-api.usaa.com/v1/enterprise/member-communication/push-device-management/individuals/" + testPartyGUID + "/devices"
-
-		httpmock.RegisterResponder("GET", expectedURL,
-			httpmock.NewErrorResponder(assert.AnError))
-
-		result, err := GetPushDeviceList(testPartyGUID)
-
-		assert.Error(t, err)
-		assert.Nil(t, result)
-	})
-
-	// Test case: API returns error status
-	t.Run("API returns error status", func(t *testing.T) {
-		stubs := gostub.Stub(&GetIDClaim, func() (string, error) {
-			return "mock-id-claim", nil
-		})
-		defer stubs.Reset()
-
-		stubs.Stub(&GetAPIKey, func() string {
-			return "mockAPIKey"
-		})
-
-		stubs.Stub(&GetEnterpriseAPIHost, func() string {
-			return "https://enterprise-api.usaa.com"
-		})
-
-		httpmock.ActivateNonDefault(restyClient.Client.GetClient())
-		defer httpmock.DeactivateAndReset()
-
-		testPartyGUID := "error-status-guid"
-		expectedURL := "https://enterprise-api.usaa.com/v1/enterprise/member-communication/push-device-management/individuals/" + testPartyGUID + "/devices"
-
-		httpmock.RegisterResponder("GET", expectedURL,
-			httpmock.NewStringResponder(http.StatusInternalServerError, `{"error": "Internal Server Error"}`))
-
-		result, err := GetPushDeviceList(testPartyGUID)
-
-		assert.Error(t, err)                   // Expecting an error due to non-200 status
-		assert.Contains(t, err.Error(), "500") // Valida que el mensaje de error contenga el status code 500
-		assert.Len(t, result, 0)
-	})
-
-	// Test case: invalid JSON response
-	t.Run("invalid JSON response", func(t *testing.T) {
-		stubs := gostub.Stub(&GetIDClaim, func() (string, error) {
-			return "mock-id-claim", nil
-		})
-		defer stubs.Reset()
-
-		stubs.Stub(&GetAPIKey, func() string {
-			return "mockAPIKey"
-		})
-
-		stubs.Stub(&GetEnterpriseAPIHost, func() string {
-			return "https://enterprise-api.usaa.com"
-		})
-
-		httpmock.ActivateNonDefault(restyClient.Client.GetClient())
-		defer httpmock.DeactivateAndReset()
-
-		testPartyGUID := "invalid-json-guid"
-		expectedURL := "https://enterprise-api.usaa.com/v1/enterprise/member-communication/push-device-management/individuals/" + testPartyGUID + "/devices"
-
-		httpmock.RegisterResponder("GET", expectedURL,
-			httpmock.NewStringResponder(http.StatusOK, `invalid json`))
-
-		result, err := GetPushDeviceList(testPartyGUID)
-
-		assert.Error(t, err) // Expecting an error due to JSON unmarshal failure
-		assert.Len(t, result, 0)
-	})
-
-}
-_______________________________________________________
------push-api.go-----
-// Package pushdevice provides functions for retrieving push device lists for parties.
-package pushdevice
-
-import (
-	"encoding/json"
-	"fmt"
-	"prodgitlab.usaa.com/grp-bk-cl-member-notifications/bk-cl-member-notifications-api/src/internal/constant"
-	restyClient "prodgitlab.usaa.com/grp-bk-cl-member-notifications/bk-cl-member-notifications-api/src/internal/service/resty"
-	"prodgitlab.usaa.com/grp-bk-cl-member-notifications/bk-cl-member-notifications-api/src/internal/service/service_account"
-	"prodgitlab.usaa.com/grp-bk-cl-member-notifications/bk-cl-member-notifications-api/src/internal/util/environment_util"
-	"prodgitlab.usaa.com/grp-bk-cl-member-notifications/bk-cl-member-notifications-api/src/internal/util/logger"
-)
-
-var (
-	GetIDClaim           = service_account.GetIDClaim
-	GetAPIKey            = environment_util.GetAPIKey
-	GetEnterpriseAPIHost = environment_util.GetEnterpriseAPIHost
-)
-
-// GetPushDeviceList returns a list of push devices for the given partyGUID.
-func GetPushDeviceList(partyGUID string) ([]PushResponse, error) {
-	log := logger.GetLogger()
-
-	idClaim, err := GetIDClaim()
-	if err != nil {
-		return []PushResponse{}, err
-	}
-
-	log.Debugf("Getting push device list for partyGUID: %s", partyGUID)
-
-	resp, err := restyClient.Client.R().
-		SetHeader(constant.HeaderAccept, constant.ContentTypeJSON).
-		SetHeader(constant.HeaderIDClaim, idClaim).
-		SetHeader(constant.HeaderAPIKey, GetAPIKey()).
-		Get(GetEnterpriseAPIHost() + "/v1/enterprise/member-communication/push-device-management/individuals/" + partyGUID + "/devices")
-	if err != nil || resp.StatusCode() != 200 {
-		return nil, fmt.Errorf("failed to get push device list with status code: %d, error: %v", resp.StatusCode(), err)
-	}
-
-	var result []PushResponse
-	err = json.Unmarshal(resp.Body(), &result)
-	if err != nil {
-		return []PushResponse{}, err
-	}
-	return result, nil
-}
-_____________________________________________________________________
--------resty.go------
-package resty
-
-import (
-	"errors"
-	"net"
-	"net/http"
-	"time"
-
-	"github.com/go-resty/resty/v2"
-)
-
-var (
-	Client *resty.Client
-)
-
-func init() {
-	Client = resty.New().
-		SetRootCertificate("certs/usaa_cert_chain.cert").
-		SetRetryCount(1).
-		SetRetryWaitTime(250 * time.Millisecond).
-		SetTimeout(4 * time.Second).
-		AddRetryCondition(retryCondition)
-}
-
-func retryCondition(response *resty.Response, err error) bool {
-	if err != nil {
-		// Check if the error is a timeout error
-		var netErr net.Error
-		if errors.As(err, &netErr) && netErr.Timeout() {
-			return true
-		}
-	}
-	statusCode := response.StatusCode()
-	return statusCode >= http.StatusInternalServerError && statusCode <= 599
-}
-_________________________________________________________
-------secrets_test.go-----
-package secrets
-
-import (
-	"errors"
-	"testing"
-
-	"github.com/prashantv/gostub"
-	"github.com/stretchr/testify/assert"
-)
-
-func TestGetSecret(t *testing.T) {
-	expected := "{\"mock-secret-name\":\"mock-secret-string\"}"
-	defer gostub.StubFunc(&getSecretString, expected, nil).Reset()
-
-	secret, err := GetSecret("usaa-esg-mgd-secret-mock-service-account")
-	assert.Nil(t, err)
-	assert.Equal(t, expected, secret)
-}
-
-func TestGetServiceAccountCredentialsErrorFromSecretManager(t *testing.T) {
-	defer gostub.StubFunc(&getSecretString, "", errors.New("operation error Secrets Manager: GetSecretValue, https response error StatusCode: 400, RequestID: a23fe12e-06e8-496a-8f8a-0d187da0549f, api error AccessDeniedException: Access to KMS is not allowed")).Reset()
-
-	secret, err := GetSecret("usaa-esg-mgd-secret-mock-service-account")
-	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "error retrieving secret: operation error Secrets Manager")
-	assert.Equal(t, "", secret)
-}
-_______________________________________________________
------secrets.go-----
-package secrets
-
-import (
-	"fmt"
-
-	"github.com/aws/aws-secretsmanager-caching-go/secretcache"
-
-	"prodgitlab.usaa.com/grp-bk-cl-member-notifications/bk-cl-member-notifications-api/src/internal/util/logger"
-)
-
-var (
-	secretCache, _  = secretcache.New()
-	getSecretString = secretCache.GetSecretString
-)
-
-func GetSecret(secretName string) (string, error) {
-	log := logger.GetLogger()
-	secretString, err := getSecretString(secretName)
-
-	if err != nil {
-		log.Errorf("Error retrieving secret: %v", err)
-		return "", fmt.Errorf("error retrieving secret: %s", err.Error())
-	}
-
-	return secretString, nil
-}
-________________________________________________
--------constants.go----
-package service_account
-
-const (
-	IDClaimAPIPath = "/authentication/serviceaccount/id-claim"
-)
-_____________________________
-------model.go------
-package service_account
-
-type IDClaimResponse struct {
-	IDClaim string `json:"id-claim"`
-}
-
-type Credentials struct {
-	Username string `json:"username"`
-	Password string `json:"password"`
-}
-________________________________________
-------service_accounts_test.go-----
-package service_account
-
-import (
-	"crypto/rand"
-	"crypto/rsa"
-	"errors"
-	"testing"
-	"time"
-
-	"github.com/jarcoal/httpmock"
-	"github.com/lestrrat-go/jwx/v2/jwa"
-	"github.com/lestrrat-go/jwx/v2/jwk"
-	"github.com/lestrrat-go/jwx/v2/jwt"
-	"github.com/prashantv/gostub"
-	"github.com/stretchr/testify/assert"
-
-	restyClient "prodgitlab.usaa.com/grp-bk-cl-member-notifications/bk-cl-member-notifications-api/src/internal/service/resty"
-)
-
-func TestGetTestServiceAccountIDClaim(t *testing.T) {
-	expectedIDClaim := "mockIDClaim"
-	serviceAccountName := "mock-service-account"
-
-	httpmock.Activate()
-	defer httpmock.DeactivateAndReset()
-
-	httpmock.RegisterResponder("GET", "https://rintapi.usaa.com/v1/test-jwt-generator/id-claim?svcAcct="+serviceAccountName,
-		httpmock.NewJsonResponderOrPanic(200, IDClaimResponse{IDClaim: expectedIDClaim}))
-
-	idClaim, err := getTestServiceAccountIDClaim(serviceAccountName)
-	assert.NoError(t, err)
-	assert.NotEmpty(t, idClaim)
-}
-
-func TestGetIDClaim(t *testing.T) {
-	validIdClaim := createIDClaim(t, 10*time.Minute)
-
-	// Stub the getSecretFunc function
-	// stubs := gostub.Stub(&getSecretFunc, func(secretName string) (string, error) {
-	// 	return "mockSecretPassword", nil
-	// })
-	stubs := gostub.StubFunc(&getSecretFunc, "mockSecretPassword", nil)
-	defer stubs.Reset()
-
-	httpmock.ActivateNonDefault(restyClient.Client.GetClient())
-	defer httpmock.DeactivateAndReset()
-
-	// Test case: Existing valid idClaim
-	SetIDClaimVal(validIdClaim)
-	idClaim, err := GetIDClaim()
-	assert.NoError(t, err)
-	assert.Equal(t, string(validIdClaim), idClaim)
-
-	// Test case: API returns an error
-	SetIDClaimVal("")
-	httpmock.RegisterResponder("GET", IDClaimHost+IDClaimAPIPath,
-		httpmock.NewStringResponder(500, `Internal Server Error`))
-
-	idClaim, err = GetIDClaim()
-	assert.Error(t, err)
-	assert.Equal(t, "", idClaim)
-
-	// Test case: API returns a successful response
-	idClaimResponse := IDClaimResponse{
-		IDClaim: "mockIDClaim",
-	}
-
-	httpmock.RegisterResponder("GET", IDClaimHost+IDClaimAPIPath,
-		httpmock.NewJsonResponderOrPanic(200, idClaimResponse))
-
-	idClaim, err = GetIDClaim()
-	assert.NoError(t, err)
-	assert.Equal(t, "mockIDClaim", idClaim)
-
-	// Test case: Invalid secret
-	stubs.StubFunc(&getSecretFunc, "", errors.New("invalid secret"))
-	defer stubs.Reset()
-
-	idClaim, err = GetIDClaim()
-	assert.Error(t, err)
-	assert.Equal(t, "", idClaim)
-
-	// Test case: Invalid API response
-	httpmock.RegisterResponder("GET", IDClaimHost+IDClaimAPIPath,
-		httpmock.NewStringResponder(200, `invalid response`))
-
-	idClaim, err = GetIDClaim()
-	assert.Error(t, err)
-	assert.Equal(t, "", idClaim)
-
-	// Test case: local environment
-	SetIDClaimVal("")
-	idClaimResponse = IDClaimResponse{
-		IDClaim: "mockIDClaim",
-	}
-
-	httpmock.RegisterResponder("GET", `=~^https://rintapi.usaa.com/v1/test-jwt-generator/id-claim.*`,
-		httpmock.NewJsonResponderOrPanic(200, idClaimResponse))
-
-	stubs.Stub(&isLocalDevelopment, func() bool {
-		return true
-	})
-	defer stubs.Reset()
-
-	idClaim, err = GetIDClaim()
-	assert.NoError(t, err)
-	assert.Equal(t, "mockIDClaim", idClaim)
-}
-
-func TestGetIDClaim_SecretError(t *testing.T) {
-	stubs := gostub.StubFunc(&getSecretFunc, "", errors.New("mock secret error"))
-
-	defer stubs.Reset()
-
-	idClaim, err := GetIDClaim()
-	assert.Error(t, err)
-	assert.Equal(t, "", idClaim)
-}
-
-func TestGetIDClaim_APIError(t *testing.T) {
-
-	stubs := gostub.StubFunc(&getSecretFunc, "mockSecretPassword", nil)
-	defer stubs.Reset()
-
-	httpmock.Activate()
-	defer httpmock.DeactivateAndReset()
-
-	httpmock.RegisterResponder("GET", IDClaimHost+IDClaimAPIPath,
-		httpmock.NewStringResponder(500, `Internal Server Error`))
-
-	idClaim, err := GetIDClaim()
-	assert.Error(t, err)
-	assert.Equal(t, "", idClaim)
-}
-
-func TestIsValidIDClaim(t *testing.T) {
-
-	validTokenStr := createIDClaim(t, 10*time.Minute)
-
-	expiredTokenStr := createIDClaim(t, -10*time.Minute)
-
-	tests := []struct {
-		name     string
-		idClaim  string
-		expected bool
-	}{
-		{"Empty ID Claim", "", false},
-		{"Invalid JWT Format", "invalidJWT", false},
-		{"Expired Token", string(expiredTokenStr), false},
-		{"Valid Token", string(validTokenStr), true},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			result := isValidIDClaim(tt.idClaim)
-			assert.Equal(t, tt.expected, result)
-		})
-	}
-}
-
-func generateRsaKey(t *testing.T, kid string) jwk.Key {
-	raw, err := rsa.GenerateKey(rand.Reader, 2048)
-	assert.NoError(t, err, "could not generate RSA key")
-
-	key, err := jwk.FromRaw(raw)
-	assert.NoError(t, err, "could not generate key interface")
-
-	err = key.Set(jwk.KeyIDKey, kid)
-	assert.NoError(t, err, "could not set kid")
-
-	return key
-}
-
-func createIDClaim(t *testing.T, expiresIn time.Duration) string {
-	token := jwt.New()
-	err := token.Set(jwt.ExpirationKey, time.Now().Add(expiresIn).Unix())
-	if err != nil {
-		t.Errorf("Error while signing the token: %s", err)
-	}
-	tokenSigned, err := jwt.Sign(token, jwt.WithKey(jwa.RS512, generateRsaKey(t, "kid")))
-	if err != nil {
-		t.Errorf("Error while signing the token: %s", err)
-	}
-	return string(tokenSigned)
-}
-________________________________________________________
-------service_accounts.go------
-package service_account
-
-import (
-	"fmt"
-	"sync"
-	"time"
-
-	"github.com/go-resty/resty/v2"
-	"github.com/lestrrat-go/jwx/v2/jwt"
-
-	"prodgitlab.usaa.com/grp-bk-cl-member-notifications/bk-cl-member-notifications-api/src/internal/constant"
-	restyClient "prodgitlab.usaa.com/grp-bk-cl-member-notifications/bk-cl-member-notifications-api/src/internal/service/resty"
-	"prodgitlab.usaa.com/grp-bk-cl-member-notifications/bk-cl-member-notifications-api/src/internal/service/secrets"
-	"prodgitlab.usaa.com/grp-bk-cl-member-notifications/bk-cl-member-notifications-api/src/internal/util/environment_util"
-	"prodgitlab.usaa.com/grp-bk-cl-member-notifications/bk-cl-member-notifications-api/src/internal/util/logger"
-	"prodgitlab.usaa.com/grp-bk-cl-member-notifications/bk-cl-member-notifications-api/src/internal/util/response_util"
-)
-
-var (
-	idClaim                  string //idClaim is critical resource and should be accessed through GetIDClaimVal & SetIDClaimVal method only
-	mu                       sync.RWMutex
-	IDClaimHost              = environment_util.GetInternalAPIHost()
-	serviceAccountSecretName = environment_util.GetServiceAccountSecretName()
-	serviceAccountName       = environment_util.GetServiceAccountName()
-	isLocalDevelopment       = environment_util.IsLocalDevelopment
-	getSecretFunc            = secrets.GetSecret
-)
-
-func GetIDClaim() (string, error) {
-	if idClaimVal := GetIDClaimVal(); isValidIDClaim(idClaimVal) {
-		return idClaimVal, nil
-	}
-
-	if isLocalDevelopment() {
-		return getTestServiceAccountIDClaim(serviceAccountName)
-	}
-
-	serviceAccountSecretPassword, err := getSecretFunc(serviceAccountSecretName)
-
-	if err != nil {
-		return "", fmt.Errorf("error while receiving the credential from secretmanager: %s", err.Error())
-	}
-
-	var idClaimResponse IDClaimResponse
-	apiResponse, err := callIDClaimAPI(serviceAccountName, serviceAccountSecretPassword, &idClaimResponse)
-	if err != nil {
-		return "", fmt.Errorf("error while making downstream api call to get id-claim for service account: %s", err.Error())
-	}
-	if apiResponse.StatusCode() >= 300 || apiResponse.StatusCode() < 200 {
-		return "", fmt.Errorf("error from service account id-claim authentication api: Returned: %x , %s", apiResponse.StatusCode(), response_util.ToStr(apiResponse.Body()))
-	}
-
-	SetIDClaimVal(idClaimResponse.IDClaim)
-
-	return idClaim, nil
-}
-
-func isValidIDClaim(idClaim string) bool {
-	log := logger.GetLogger()
-	if idClaim == "" {
-		return false
-	}
-
-	token, err := jwt.ParseInsecure([]byte(idClaim))
-	if err != nil || token == nil {
-		log.Errorf("The service account id-claim from cache has invalid jwt format: %v", err)
-		return false
-	}
-
-	// Invalidate the id-claim 5 minutes before it actually expires
-	if token.Expiration().Before(time.Now().UTC().Add(5 * time.Minute)) {
-		log.Error("The service account id-claim from cache has expired")
-		return false
-	}
-
-	return true
-}
-
-func callIDClaimAPI(userName string, password string, result any) (*resty.Response, error) {
-	return restyClient.Client.R().
-		SetBasicAuth(userName, password).
-		SetHeader(constant.HeaderAccept, constant.ContentTypeJSON).
-		SetResult(result).
-		Get(IDClaimHost + IDClaimAPIPath)
-}
-
-func getTestServiceAccountIDClaim(serviceAccountName string) (string, error) {
-
-	var idClaimResponse IDClaimResponse
-
-	_, _ = restyClient.Client.R().
-		SetHeader(constant.HeaderAccept, constant.ContentTypeJSON).
-		SetResult(&idClaimResponse).
-		Get("https://rintapi.usaa.com/v1/test-jwt-generator/id-claim?svcAcct=" + serviceAccountName)
-
-	SetIDClaimVal(idClaimResponse.IDClaim)
-	return idClaim, nil
-}
-
-func GetIDClaimVal() string {
-	mu.RLock()
-	defer mu.RUnlock()
-	return idClaim
-}
-
-func SetIDClaimVal(idClaimValue string) {
-	mu.Lock()
-	defer mu.Unlock()
-	idClaim = idClaimValue
-}
-_______________________________________________
-------environment_util_test.go----
-package environment_util
-
-import (
-	"os"
-	"testing"
-
-	"github.com/stretchr/testify/assert"
-)
-
-func TestGetAWSEnvironment(t *testing.T) {
-
-	expected := "test"
-	_ = os.Setenv(awsEnv, expected)
-	defer os.Clearenv()
-
-	assert.Equal(t, expected, GetAWSEnv())
-}
-
-func TestGePipleLineEnvironment(t *testing.T) {
-
-	_ = os.Setenv("PIPELINE_ENV", "local")
-	defer os.Clearenv()
-	assert.Equal(t, "local", GetPipelineEnv())
-}
-
-func TestIsLocalDevelopment(t *testing.T) {
-
-	tests := []struct {
-		name     string
-		env      string
-		expected bool
-	}{
-		{
-			name:     "Local environment",
-			env:      "local",
-			expected: true,
-		},
-		{
-			name:     "Dev environment",
-			env:      "dev",
-			expected: false,
-		},
-		{
-			name:     "Test environment",
-			env:      "test",
-			expected: false,
-		},
-		{
-			name:     "Prod environment",
-			env:      "prod",
-			expected: false,
-		},
-	}
-
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-
-			_ = os.Setenv("PIPELINE_ENV", test.env)
-			defer os.Clearenv()
-
-			assert.Equal(t, test.expected, IsLocalDevelopment())
-		})
-	}
-}
-
-func TestGetAPIKey(t *testing.T) {
-
-	expected := "121213"
-	_ = os.Setenv(apiKey, expected)
-	defer os.Clearenv()
-
-	assert.Equal(t, expected, GetAPIKey())
-}
-
-func TestGetServiceAccountSecretName(t *testing.T) {
-
-	expected := "usaa-esg-mgd-secret-mock-service-account"
-	_ = os.Setenv(serviceAccountSecretName, expected)
-	defer os.Clearenv()
-
-	assert.Equal(t, expected, GetServiceAccountSecretName())
-}
-
-func TestGetServiceAccountName(t *testing.T) {
-
-	expected := "mock-service-account"
-	_ = os.Setenv(serviceAccountName, expected)
-	defer os.Clearenv()
-
-	assert.Equal(t, expected, GetServiceAccountName())
-}
-func TestGetBankAPIHost(t *testing.T) {
-	expected := "https://rintapi-bank.usaa.com"
-	_ = os.Setenv(bankAPIHost, expected)
-	defer os.Clearenv()
-
-	assert.Equal(t, expected, GetBankAPIHost())
-}
-
-func TestGetInternalAPIHost(t *testing.T) {
-	expected := "https://rintapi.usaa.com"
-	_ = os.Setenv(internalAPIHost, expected)
-	defer os.Clearenv()
-
-	assert.Equal(t, expected, GetInternalAPIHost())
-}
-
-func TestGetDataAPIHost(t *testing.T) {
-	expected := "https://rintapi-data.usaa.com"
-	_ = os.Setenv("DATA_API_HOST", expected)
-	defer os.Clearenv()
-
-	assert.Equal(t, expected, GetDataAPIHost())
-}
-
-func TestGetDynamodbTableName(t *testing.T) {
-	expected := "109851-clnotif-BK_CL_LOAN_APPL_EVENT-dynamo"
-	_ = os.Setenv(dynamodbTableName, expected)
-	defer os.Clearenv()
-
-	assert.Equal(t, expected, GetDynamodbTableName())
-}
-
-func TestGetLogLevel(t *testing.T) {
-	expected := "debug"
-	_ = os.Setenv(logLevel, expected)
-	defer os.Clearenv()
-
-	assert.Equal(t, expected, GetLogLevel())
-}
-________________________________________________________
--------environment_util.go----------
-package environment_util
-
-import (
-	"os"
-)
-
-const (
-	awsEnv                   = "AWS_ENV"
-	pipelineEnv              = "PIPELINE_ENV"
-	logLevel                 = "LOG_LEVEL"
-	serviceAccountSecretName = "SERVICE_ACCOUNT_SECRET_NAME"
-	serviceAccountName       = "SERVICE_ACCOUNT_NAME"
-	bankAPIHost              = "BANK_API_HOST"
-	dataAPIHost              = "DATA_API_HOST"
-	internalAPIHost          = "INTERNAL_API_HOST"
-	enterpriseAPIHost        = "ENTERPRISE_API_HOST"
-	smartLinkHost            = "SMARTLINK_HOST"
-	apiKey                   = "API_KEY"
-	dynamodbTableName        = "DYNAMODB_TABLE_NAME"
-)
-
-func GetAWSEnv() string {
-	return getEnvironmentValue(awsEnv)
-}
-
-func GetPipelineEnv() string {
-	return getEnvironmentValue(pipelineEnv)
-}
-
-func IsLocalDevelopment() bool {
-	return GetPipelineEnv() == "local"
-}
-
-func GetAPIKey() string {
-	return getEnvironmentValue(apiKey)
-}
-
-func GetServiceAccountSecretName() string {
-	return getEnvironmentValue(serviceAccountSecretName)
-}
-
-func GetServiceAccountName() string {
-	return getEnvironmentValue(serviceAccountName)
-}
-
-func GetBankAPIHost() string {
-	return getEnvironmentValue(bankAPIHost)
-}
-
-func GetInternalAPIHost() string {
-	return getEnvironmentValue(internalAPIHost)
-}
-
-func GetDataAPIHost() string {
-	return getEnvironmentValue(dataAPIHost)
-}
-
-func GetSmartLinkHost() string {
-	return getEnvironmentValue(smartLinkHost)
-}
-
-func GetLogLevel() string {
-	return getEnvironmentValue(logLevel)
-}
-
-func GetDynamodbTableName() string {
-	return getEnvironmentValue(dynamodbTableName)
+// Entry point of the Lambda application
+func main() {
+	lambda.Start(update_status.Handler)
 }
 
-func getEnvironmentValue(environmentName string) string {
-	return os.Getenv(environmentName)
-}
-
-// GetEnterpriseAPIHost returns the enterprise API host.
-func GetEnterpriseAPIHost() string {
-	return getEnvironmentValue(enterpriseAPIHost)
-}
-____________________________________________
-------logger_test.go-----
-/*
- * Purpose: Unit test for logger.go to validate that SetFormatter is called and sets the correct formatter type and field mapping.
- * Parameters: None (test function uses the testing package and inspects logrus global state).
- * Returns: None (asserts that the formatter is set to logrus.JSONFormatter and field mapping is as expected).
- * Exceptions or errors: Fails the test if the formatter is not set as expected.
- * Generated by Copilot, copilot-instructions.md @ tag version 3.0.1.
- */
-package logger
-
-import (
-	"testing"
-
-	"github.com/sirupsen/logrus"
-	"github.com/stretchr/testify/assert"
-)
-
-func TestSetFormatter_ConfiguresJSONFormatter(t *testing.T) {
-	formatter := logrus.StandardLogger().Formatter
-	jsonFormatter, ok := formatter.(*logrus.JSONFormatter)
-	assert.True(t, ok, "Formatter should be of type *logrus.JSONFormatter")
-
-	// Validate custom field mapping
-	assert.Equal(t, "@timestamp", jsonFormatter.FieldMap[logrus.FieldKeyTime])
-	assert.Equal(t, "message", jsonFormatter.FieldMap[logrus.FieldKeyMsg])
-	assert.Equal(t, "file.name", jsonFormatter.FieldMap[logrus.FieldKeyFile])
-	assert.Equal(t, "2006-01-02T15:04:05.000Z", jsonFormatter.TimestampFormat)
-	assert.NotNil(t, jsonFormatter.CallerPrettyfier, "CallerPrettyfier should not be nil")
-
-}
-__________________________________________________
-------logger.go-----
-package logger
-
-import (
-	"path"
-	"runtime"
-	"strconv"
-	"strings"
-
-	"github.com/sirupsen/logrus"
-
-	"prodgitlab.usaa.com/grp-bk-cl-member-notifications/bk-cl-member-notifications-api/src/internal/util/environment_util"
-)
-
-// Exported global variable
-var log *logrus.Entry
-
-func init() {
-	logLevel := environment_util.GetLogLevel()
-
-	level, err := logrus.ParseLevel(logLevel)
-	if err != nil {
-		level = logrus.InfoLevel
-		logrus.Warnf("Invalid log level '%s', setting log level to INFO", logLevel)
-	} else {
-		logrus.Infof("Log level set to %s", level)
-	}
-
-	logrus.SetFormatter(&logrus.JSONFormatter{
-		FieldMap: logrus.FieldMap{
-			logrus.FieldKeyTime: "@timestamp", // Custom field name for timestamp
-			logrus.FieldKeyMsg:  "message",    // Custom field name for log message
-			logrus.FieldKeyFile: "file.name",  // Do not use "file" as it causes issues when forwarding to Elastic. Set to "file.name" to match the existing Kibana field.
-		},
-		TimestampFormat: "2006-01-02T15:04:05.000Z", // timestamp format
-		CallerPrettyfier: func(f *runtime.Frame) (string, string) {
-			//e.g "func": "prodgitlab.usaa.com/grp-bk-cl-member-notifications/bk-cl-member-notifications-api/src/internal/util/validator_util.HasValidDateFormat"
-			s := strings.Split(f.Function, ".")
-			funcname := s[len(s)-1]
-
-			//e.g "file": "prodgitlab.usaa.com/grp-bk-cl-member-notifications/bk-cl-member-notifications-api/src/internal/util/validator_util/validataor.go:19"
-			filename := path.Base(f.File) + ":" + strconv.Itoa(f.Line)
-			return "", filename + "." + funcname
-		},
-	})
-	logrus.SetLevel(level)
-	logrus.SetReportCaller(true)
-
-	// Initialize the exported global variable
-	log = logrus.WithFields(logrus.Fields{})
-}
-
-func GetLogger() *logrus.Entry {
-	return log
-}
-
-func SetLogger(newlog *logrus.Entry) {
-	log = newlog
-}
-_________________________________________________________
--------http_response_util_test.go--------
-package response_util
-
-import (
-	"net/http"
-	"testing"
-
-	"github.com/stretchr/testify/assert"
-	"prodgitlab.usaa.com/grp-bk-cl-member-notifications/bk-cl-member-notifications-api/src/internal/constant"
-)
-
-func TestBuildError400(t *testing.T) {
-
-	response, err := BuildError400()
-	assert.NoError(t, err)
-	assert.Equal(t, http.StatusBadRequest, response.StatusCode)
-	assert.Equal(t, `{"code":"400","message":"Bad Request"}`, response.Body)
-}
-
-func TestBuildError404(t *testing.T) {
-
-	response, err := BuildError404()
-	assert.NoError(t, err)
-	assert.Equal(t, http.StatusNotFound, response.StatusCode)
-	assert.Equal(t, `{"code":"404","message":"Not Found"}`, response.Body)
-}
-
-func TestBuildError204(t *testing.T) {
-
-	response, err := BuildResponse204()
-	assert.NoError(t, err)
-	assert.Equal(t, http.StatusNoContent, response.StatusCode)
-	assert.Equal(t, "", response.Body)
-}
-
-func TestBuildError500(t *testing.T) {
-
-	response, err := BuildError500()
-	assert.NoError(t, err)
-	assert.Equal(t, http.StatusInternalServerError, response.StatusCode)
-	assert.Equal(t, `{"code":"500","message":"Internal Server Error"}`, response.Body)
-}
-
-func TestBuildErrorResponse(t *testing.T) {
-	response, err := BuildErrorResponse(http.StatusForbidden, "Custom message")
-	assert.NoError(t, err)
-	assert.Equal(t, http.StatusForbidden, response.StatusCode)
-	assert.Equal(t, `{"code":"403","message":"Custom message"}`, response.Body)
-}
-
-func TestBuildResponseWithHeaders(t *testing.T) {
-
-	headers := map[string]string{"Content-Type": "application/json"}
-	response, err := BuildResponseWithHeaders(http.StatusOK, []byte(`{"message": "OK"}`), headers)
-	assert.NoError(t, err)
-	assert.Equal(t, http.StatusOK, response.StatusCode)
-	assert.Equal(t, headers, response.Headers)
-	assert.Equal(t, `{"message": "OK"}`, response.Body)
-}
-
-func TestBuildResponse(t *testing.T) {
-
-	response, err := BuildResponse(http.StatusOK, []byte(`{"message": "OK"}`))
-	assert.NoError(t, err)
-	assert.Equal(t, http.StatusOK, response.StatusCode)
-	assert.Equal(t, constant.ContentTypeJSON, response.Headers[constant.HeaderContentType])
-	assert.Equal(t, `{"message": "OK"}`, response.Body)
-}
-
-func TestToStr(t *testing.T) {
-
-	str := ToStr([]byte("Hello\nWorld\r\n!!!"))
-	assert.Equal(t, "Hello World !!!", str)
-}
-___________________________________________________________
-------http_response_util.go------
-package response_util
-
-import (
-	"encoding/json"
-	"net/http"
-	"regexp"
-	"strconv"
-
-	"github.com/aws/aws-lambda-go/events"
-
-	"prodgitlab.usaa.com/grp-bk-cl-member-notifications/bk-cl-member-notifications-api/src/internal/constant"
-)
-
-const (
-	BadRequest          = "Bad Request"
-	Unauthorized        = "Unauthorized"
-	NotFound            = "Not Found"
-	Forbidden           = "Forbidden"
-	InternalServerError = "Internal Server Error"
-)
-
-type ErrorResponse struct {
-	Code    string `json:"code"`
-	Message string `json:"message"`
-}
-
-func BuildError400() (events.APIGatewayProxyResponse, error) {
-	return BuildErrorResponse(http.StatusBadRequest, BadRequest)
-}
-
-func BuildError401() (events.APIGatewayProxyResponse, error) {
-	return BuildErrorResponse(http.StatusUnauthorized, Unauthorized)
-}
-
-func BuildError403() (events.APIGatewayProxyResponse, error) {
-	return BuildErrorResponse(http.StatusForbidden, Forbidden)
-}
-
-func BuildError500() (events.APIGatewayProxyResponse, error) {
-	return BuildErrorResponse(http.StatusInternalServerError, InternalServerError)
-}
-
-func BuildErrorResponse(httpStatus int, messageBody string) (events.APIGatewayProxyResponse, error) {
-	errorResponse := ErrorResponse{Code: strconv.Itoa(httpStatus), Message: messageBody}
-	errorResponseBytes, _ := json.Marshal(errorResponse)
-
-	return BuildResponse(httpStatus, errorResponseBytes)
-}
-
-func BuildResponse(httpStatus int, messageBytes []byte) (events.APIGatewayProxyResponse, error) {
-
-	headers := map[string]string{constant.HeaderContentType: constant.ContentTypeJSON}
-	return events.APIGatewayProxyResponse{
-		StatusCode: httpStatus,
-		Body:       string(messageBytes),
-		Headers:    headers,
-	}, nil
-}
-
-func BuildResponse204() (events.APIGatewayProxyResponse, error) {
-
-	headers := map[string]string{constant.HeaderContentType: constant.ContentTypeJSON}
-
-	return events.APIGatewayProxyResponse{
-		StatusCode: http.StatusNoContent,
-		Headers:    headers,
-	}, nil
-}
-
-func BuildError404() (events.APIGatewayProxyResponse, error) {
-	return BuildErrorResponse(http.StatusNotFound, NotFound)
-}
-
-func BuildResponseWithHeaders(httpStatus int, messageBytes []byte, headers map[string]string) (events.APIGatewayProxyResponse, error) {
-
-	return events.APIGatewayProxyResponse{
-		StatusCode: httpStatus,
-		Body:       string(messageBytes),
-		Headers:    headers,
-	}, nil
-}
-
-func ToStr(res []byte) string {
-	input := string(res)
-	re := regexp.MustCompile(`\r?\n`)
-	input = re.ReplaceAllString(input, " ")
-	return input
-}
--__________________________________________________________
--------validator.go-----
-package validator_util
-
-import (
-	"regexp"
-	"time"
-
-	"github.com/go-playground/validator/v10"
-	"prodgitlab.usaa.com/grp-bk-cl-member-notifications/bk-cl-member-notifications-api/src/internal/constant"
-)
-
-func HasValidDateFormat(fl validator.FieldLevel) bool {
-	value := fl.Field().String()
-	_, err := time.Parse(constant.RFC3339Milli, value)
-	return err == nil
-}
-
-func ValidateWithRegex(fl validator.FieldLevel) bool {
-	value := fl.Field().String()
-	regexPattern := fl.Param()
-
-	regex := regexp.MustCompile(regexPattern)
-	return regex.MatchString(value)
-}
-_______________________________________________
 
 
